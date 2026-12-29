@@ -1,15 +1,15 @@
-import X86Arm.Control
+import X86Arm.Indirect
 
 /-!
 # The translated program
 
 **The main theorem** is `translate_sound`. Take any placement of the translated program in memory with instructions of
-four bytes. There are two placements of the x86-64 program, with the same addresses for the labels without live flags,
-such that: if the x86-64 program, started at such a label, reaches `post1` in the first placement and `post2` in the
-second, on every path, without a fault and with every access inside `Rd` and `Wr`, then the AArch64 program, started
-there from a state with the same registers and memory, reaches a state that belongs to an x86-64 state with `post1` or
-`post2`, on every path, without a fault and with every access inside `Rd` and `Wr`; and it runs nothing but its own
-instructions.
+four bytes. There are two placements of the x86-64 program, with the same addresses for the labels without live flags
+and the same data in memory, such that: if the x86-64 program, started at such a label, reaches `post1` in the first
+placement and `post2` in the second, on every path, without a fault and with every access inside `Rd` and `Wr`, then the
+AArch64 program, started there from a state with the same registers and memory, reaches a state that belongs to an x86-64
+state with `post1` or `post2`, on every path, without a fault and with every access inside `Rd` and `Wr`; and it runs
+nothing but its own instructions.
 -/
 
 namespace X86Arm
@@ -71,6 +71,10 @@ theorem dir_next (h4 : Four bs.flatten) (h : trBlocks L p = some bs)
         · rename_i h1; cases ht; exact call_next hl h4 hlt hn h1.1 h1.2 hb hr x1 x2
         · cases ht
       · cases ht
+    · exact jumpInd_next hl ht hb hr x1 x2
+    · exact jumpInd_next hl ht hb hr x1 x2
+    · exact callInd_next hl h4 ht hb hr x1 x2
+    · exact callInd_next hl h4 ht hb hr x1 x2
     · cases ht; exact ret_next hb hr x1 x2
     · simp only [Option.bind_eq_some_iff] at ht
       obtain ⟨c, h1, ht⟩ := ht
@@ -303,6 +307,8 @@ theorem translate_sound {L : LabelLive} {p : List (Live × XDir)} {q : AProg} (h
       (∀ n, L n = some .none →
         @Labels.label! (letI := P1; (prog p).toExecutable.labels) n = @Labels.label! q.toExecutable.labels n ∧
         @Labels.label! (letI := P2; (prog p).toExecutable.labels) n = @Labels.label! q.toExecutable.labels n) ∧
+      -- the data of the x86-64 program is in memory wherever that of the AArch64 program is
+      (∀ m, DataA q m → (letI := P1; DataX (prog p) m) ∧ (letI := P2; DataX (prog p) m)) ∧
       ∀ (Rd Wr : Nat → Prop) (Ex1 Ex2 : Std.Rco Int64 → Prop) (post1 post2 : Kraken.X64.MachineState → Prop)
         (n : Label) (s : XData) (t : AData), L n = some .none → Rel .none s (abs t) →
         (letI := P1; Eventually (stepX Rd Wr Ex1 (prog p).toExecutable) post1
@@ -315,8 +321,9 @@ theorem translate_sound {L : LabelLive} {p : List (Live × XDir)} {q : AProg} (h
   split at h
   · rename_i h0
     obtain ⟨bs, hbs, rfl⟩ := Option.map_eq_some_iff.mp h
-    refine ⟨placeWf h4 hbs h0 1 (by omega), placeWf h4 hbs h0 2 (by omega),
-      fun n hn => LabAt.clean (fun n f hn => label_at h4 hbs h0 hn) hn, ?_⟩
+    have hl := fun n hn => LabAt.clean (fun n f hn => label_at h4 hbs h0 hn) (n := n) hn
+    refine ⟨placeWf h4 hbs h0 1 (by omega), placeWf h4 hbs h0 2 (by omega), hl, fun m hm =>
+      ⟨data_place h4 hbs h0 _ (fun n hn => (hl n hn).1) hm, data_place h4 hbs h0 _ (fun n hn => (hl n hn).2) hm⟩, ?_⟩
     intro Rd Wr Ex1 Ex2 post1 post2 n s t hn hr r1 r2
     obtain ⟨g, hg, ha⟩ := label_at h4 hbs h0 hn
     have : g = .none := by simpa using hg
@@ -342,6 +349,8 @@ theorem translate_returns {L : LabelLive} {p : List (Live × XDir)} {q : AProg} 
       (∀ n, L n = some .none →
         @Labels.label! (letI := P1; (prog p).toExecutable.labels) n = @Labels.label! q.toExecutable.labels n ∧
         @Labels.label! (letI := P2; (prog p).toExecutable.labels) n = @Labels.label! q.toExecutable.labels n) ∧
+      -- the data of the x86-64 program is in memory wherever that of the AArch64 program is
+      (∀ m, DataA q m → (letI := P1; DataX (prog p) m) ∧ (letI := P2; DataX (prog p) m)) ∧
       ∀ (Rd Wr : Nat → Prop) (Ex1 Ex2 : Std.Rco Int64 → Prop) (Q : XData → Prop) (ra : Int64) (n : Label) (s : XData)
         (t : AData), L n = some .none → Rel .none s (abs t) → ¬ Inside q ra →
         (letI := P1; Eventually (stepX Rd Wr Ex1 (prog p).toExecutable) (fun s' => s'.pc = ra ∧ Q s'.data)
@@ -351,8 +360,8 @@ theorem translate_returns {L : LabelLive} {p : List (Live × XDir)} {q : AProg} 
         Eventually (stepA Rd Wr (ExecIn q) q.toExecutable)
           (fun t' => t'.pc = ra ∧ ∃ s', Rel .none s' (abs t'.data) ∧ Q s')
           ⟨t, @Labels.label! q.toExecutable.labels n⟩ := by
-  obtain ⟨P1, P2, hl, hs⟩ := translate_sound h h4
-  refine ⟨P1, P2, hl, fun Rd Wr Ex1 Ex2 Q ra n s t hn hr ho r1 r2 =>
+  obtain ⟨P1, P2, hl, hd, hs⟩ := translate_sound h h4
+  refine ⟨P1, P2, hl, hd, fun Rd Wr Ex1 Ex2 Q ra n s t hn hr ho r1 r2 =>
     eventually_trans _ _ _ _ (hs Rd Wr Ex1 Ex2 _ _ n s t hn hr r1 r2) ?_⟩
   rintro t' ⟨g, s', v1, v2, hr, hp, hpc⟩
   refine .done _ ⟨?_, s', hr.weaken (sub_none g), hp.elim And.right And.right⟩

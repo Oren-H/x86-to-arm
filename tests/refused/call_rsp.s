@@ -1,5 +1,5 @@
 .text
 .globl f
 f:
-    call *%rax
+    call *%rsp
     ret

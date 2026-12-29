@@ -68,14 +68,31 @@ theorem flatten_get {bs : List (List ADir)} {k j : Nat} {b x} (h : bs[k]? = some
       exact this
 
 /-- What the block of a directive looks like. -/
-inductive Shape (f live : Live) : XDir → List ADir → Prop
-  | instr {i b} : b ≠ [] → (∀ x ∈ b, ∃ y, x = .instr y) → Shape f live (.instr i) b
-  | label {l} : f = live → Shape f live (.label l) [.label l]
-  | bytes {c} : f = .none → live = .none → Shape f live (.byteArray c) [.byteArray c]
-  | word {n e e'} : f = .none → live = .none → trConst e = some e' → Shape f live (.word n e) [.word n e']
-  | align {a} : f = .none → live = .none → Shape f live (.align a none) [.align a none]
+inductive Shape (L : LabelLive) (f live : Live) : XDir → List ADir → Prop
+  | instr {i b} : b ≠ [] → (∀ x ∈ b, ∃ y, x = .instr y) → Shape L f live (.instr i) b
+  | label {l} : f = live → Shape L f live (.label l) [.label l]
+  | bytes {c} : f = .none → live = .none → Shape L f live (.byteArray c) [.byteArray c]
+  | word {n e e'} : f = .none → live = .none → trConst L e = some e' → Shape L f live (.word n e) [.word n e']
+  | align {a} : f = .none → live = .none → Shape L f live (.align a none) [.align a none]
 
-theorem trDir_shape {L : LabelLive} {f live d b} (h : trDir L f live d = some b) : Shape f live d b := by
+theorem jumpInd_shape {L lab f live o b i} (h : jumpInd lab o = some b) : Shape L f live (.instr i) b := by
+  obtain ⟨l, _, rfl⟩ := Option.map_eq_some_iff.mp h
+  refine .instr (by simp) fun x hx => ?_
+  simp only [List.mem_append, List.mem_map, List.mem_singleton] at hx
+  rcases hx with ⟨m, _, rfl⟩ | rfl <;> exact ⟨_, rfl⟩
+
+theorem callInd_shape {L lab f live g o b i} (h : callInd lab g o = some b) : Shape L f live (.instr i) b := by
+  unfold callInd at h
+  split at h
+  · split at h
+    · cases h
+      refine .instr (by simp) fun x hx => ?_
+      simp only [List.mem_append, List.mem_map, List.mem_cons, List.not_mem_nil, or_false] at hx
+      rcases hx with ⟨m, _, rfl⟩ | rfl | rfl | rfl <;> exact ⟨_, rfl⟩
+    · cases h
+  · cases h
+
+theorem trDir_shape {L : LabelLive} {f live d b} (h : trDir L f live d = some b) : Shape L f live d b := by
   unfold trDir at h
   split at h
   · split at h
@@ -87,7 +104,7 @@ theorem trDir_shape {L : LabelLive} {f live d b} (h : trDir L f live d = some b)
   · split at h
     · rename_i h1
       obtain ⟨e, he, rfl⟩ := Option.map_eq_some_iff.mp h
-      exact .word h1.1 h1.2 he
+      exact .word h1.1 h1.2.1 he
     · cases h
   · split at h
     · rename_i h1; cases h; exact .align h1.2.1 h1.2.2
@@ -108,6 +125,10 @@ theorem trDir_shape {L : LabelLive} {f live d b} (h : trDir L f live d = some b)
         · cases h; exact .instr (by simp) (by simp [ins])
         · cases h
       · cases h
+    · exact jumpInd_shape h
+    · exact jumpInd_shape h
+    · exact callInd_shape h
+    · exact callInd_shape h
     · cases h; exact .instr (by simp) (by simp [ins])
     · simp only [Option.bind_eq_some_iff] at h
       obtain ⟨c, _, h⟩ := h

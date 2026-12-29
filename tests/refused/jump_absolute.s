@@ -1,4 +1,4 @@
 .text
 .globl f
 f:
-    jmp *%rax
+    jmp *f
