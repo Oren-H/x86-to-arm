@@ -120,6 +120,7 @@ def M.exec (A : String → Int64) (a : AState) : M → AState
   | .bfi d n half => a.set d ((a.reg d &&& ~~~lowBits half) ||| (a.get n &&& lowBits half))
   | .msub w d n m b => a.set d ((a.gw w b - a.gw w n * a.gw w m).setWidth 64)
   | .umulh d n m => a.set d (BitVec.ofNat 64 ((a.get n).toNat * (a.get m).toNat / 2 ^ 64))
+  | .smulh d n m => a.set d ((BitVec.ofInt 128 ((a.get n).toInt * (a.get m).toInt)).extractLsb' 64 64)
   | .clz w d n => a.set d ((a.gw w n).clz.setWidth 64)
   | .rev w d n => a.set d ((revBytes w (a.gw w n)).setWidth 64)
   | .csel w d n m cc => a.set d ((if cc.interp a.fl then a.gw w n else a.gw w m).setWidth 64)
@@ -589,6 +590,11 @@ theorem goes_exec (m : M) (hm : m.isAlu) (hA : ∀ l, m.lab = some l → label! 
       fun p next jmp => ?_).to (by simp [M.exec, gw64]; rfl)
     simp only [M.arm, Operation.interp, MachineData.setRegOrZr, getZr]
     exact congrArg (fun v => next { t with regs := t.regs.setRegOrZr (xr .W64 d) v }) (umulh_val _ _)
+  | smulh d n m =>
+    refine (goes_zr (.reg d) ((BitVec.ofInt 128 (((abs t).gw .W64 n).toInt * ((abs t).gw .W64 m).toInt)).extractLsb' 64 64)
+      t.status fun p next jmp => ?_).to (by simp [M.exec, gw64]; rfl)
+    simp only [M.arm, Operation.interp, MachineData.setRegOrZr, getZr]
+    rfl
   | rev w d n =>
     refine (goes_zr (.reg d) (revBytes w ((abs t).gw w n)) t.status fun p next jmp => ?_).to rfl
     simp only [M.arm, Operation.interp, MachineData.setRegOrZr, getZr]

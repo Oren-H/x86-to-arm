@@ -57,6 +57,7 @@ inductive M
   | bfi (d : XReg) (n : XRegOrXzr) (half : Bool)
   | msub (w : RegWidth) (d : XReg) (n m a : XRegOrXzr)
   | umulh (d : XReg) (n m : XRegOrXzr)
+  | smulh (d : XReg) (n m : XRegOrXzr)
   | clz (w : RegWidth) (d : XReg) (n : XRegOrXzr)
   | rev (w : RegWidth) (d : XReg) (n : XRegOrXzr)
   | csel (w : RegWidth) (d : XReg) (n m : XRegOrXzr) (cc : CondCode)
@@ -169,6 +170,7 @@ def M.arm : M → AInstr
   | .bfi d n half => ⟨.W64, .BFM (xr _ d) (zr _ n) 0 (if half then 15 else 7)⟩
   | .msub w d n m a => ⟨w, .MSUB (xr w d) (zr w n) (zr w m) (zr w a)⟩
   | .umulh d n m => ⟨.W64, .UMULH (xr _ d) (zr _ n) (zr _ m)⟩
+  | .smulh d n m => ⟨.W64, .SMULH (xr _ d) (zr _ n) (zr _ m)⟩
   | .clz w d n => ⟨w, .CLZ (xr w d) (zr w n)⟩
   | .rev w d n => ⟨w, .REV (xr w d) (zr w n)⟩
   | .csel w d n m cc => ⟨w, .CSEL (xr w d) (zr w n) (zr w m) cc⟩

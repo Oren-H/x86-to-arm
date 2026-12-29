@@ -15,8 +15,9 @@ CC_X86, CC_ARM = env("CC_X86", "x86_64-linux-gnu-gcc"), env("CC_ARM", "aarch64-l
 RUN_X86, RUN_ARM = env("RUN_X86", "").split(), env("RUN_ARM", "qemu-aarch64").split()
 FLAGS = ("-S -O2 -fpie -mgeneral-regs-only -fcf-protection=none -fno-asynchronous-unwind-tables -fno-jump-tables "
          "-fno-stack-protector").split()
-compiled = ["compiled", "signed_c"]
-sources = [here / f"{n}.s" for n in ("compiled", "hand", "rotate", "tables", "signed_c", "signed")]
+compiled = ["compiled", "signed_c", "wide_c"]
+sources = [here / f"{n}.s" for n in ("compiled", "hand", "rotate", "tables", "signed_c", "signed", "wide",
+                                      "wide_c")]
 switches = here / "switches.s"   # gcc's code with jump tables; a program of its own, as gcc's local labels come twice
 
 

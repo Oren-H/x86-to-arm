@@ -22,7 +22,11 @@ static u64 call(void *f, u64 a, u64 b, u64 c, u64 d) { return ((u64 (*)(u64, u64
   X(rotloop, 64) X(rotx, 64) \
   X(dense, 64) X(machine, 64) X(apply, 64) X(through, 64) X(sw_dense, 32) X(sw_loop, 64) X(sw_nested, 32) X(sw_call, 64) \
   X(quot64, 64) X(rem64, 64) X(quot32, 64) X(rem32, 64) X(both64, 64) X(floordiv, 64) X(gcd_signed, 64) \
-  X(constants, 64) X(decimal, 64) X(extend, 64) X(idiv_rdx, 64) X(divide_const, 64)
+  X(constants, 64) X(decimal, 64) X(extend, 64) X(idiv_rdx, 64) X(divide_const, 64) \
+  X(imul64, 64) X(imul32, 64) X(mul64, 64) X(mul32, 64) X(mulbranch, 64) \
+  X(high_signed, 64) X(high_unsigned, 64) X(halves, 64) X(high_mixed, 64) X(long7, 64) X(long10, 64) X(long1000, 64) \
+  X(long_minus3, 64) X(long_powers, 64) X(long_big, 64) X(int_constants, 64) X(int_powers, 64) X(ulong_constants, 64) \
+  X(digits, 64) X(year, 64)
 #define DECLARE(f, w) extern void f(void);
 FUNCTIONS(DECLARE)
 extern void hash(void), sort(void), crc32(void), same(void);

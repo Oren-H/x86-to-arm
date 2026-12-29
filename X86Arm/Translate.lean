@@ -332,6 +332,15 @@ def idivCode (w : Width) (b : XRegOrXzr) : Option (List M) :=
       .msub .W32 (gpr .rdx) (.reg T1) (.reg TD) (.reg TS), .alu .orr .W32 (gpr .rax) .XZR (.reg T1)]
   | _ => none
 
+/-- The product of `rax` and `b`, both signed, in `rdx:rax`. For 32 bits it is one product of 64 bits. -/
+def imulCode (w : Width) (b : XRegOrXzr) : Option (List M) :=
+  let ax := XRegOrXzr.reg (gpr .rax)
+  match w with
+  | .W64 => some [.alu .mul .W64 TD ax b, .smulh (gpr .rdx) ax b, .alu .orr .W64 (gpr .rax) .XZR (.reg TD)]
+  | .W32 => some [.sxtw TS b, .sxtw TD ax, .alu .mul .W64 TD (.reg TD) (.reg TS), .lsri .W64 (gpr .rdx) (.reg TD) 32,
+      .alu .orr .W32 (gpr .rax) .XZR (.reg TD)]
+  | _ => none
+
 /-- The code and the register of a divisor: its own, or `TA`, which the divisions leave alone. -/
 def divisor (lab : String → Bool) {w : Width} : RegOrMem w → Option (List M × XReg)
   | .reg (.low r _) => some ([], gpr r)
@@ -471,7 +480,16 @@ def trOp (lab : String → Bool) (f live : Live) {w : Width} : XOp w → Option 
       let l ← fetch lab TS s
       some (l.code ++ [.alu .mul .W64 TD (.reg (gpr .rax)) (.reg l.reg),
         .umulh (gpr .rdx) (.reg (gpr .rax)) (.reg l.reg), .alu .orr .W64 (gpr .rax) .XZR (.reg TD)])
+    | .W32 =>
+      let l ← fetch lab TS s
+      some (l.code ++ [.alu .orr .W32 TS .XZR (.reg l.reg), .alu .orr .W32 TD .XZR (.reg (gpr .rax)),
+        .alu .mul .W64 TD (.reg TD) (.reg TS), .lsri .W64 (gpr .rdx) (.reg TD) 32,
+        .alu .orr .W32 (gpr .rax) .XZR (.reg TD)])
     | _ => none
+  | .imul1 s => do
+    if live.cf || live.of then none else
+    let l ← fetch lab TS s
+    some (l.code ++ (← imulCode w (.reg l.reg)))
   | .div s => do
     if live ≠ .none then none else
     let (c, b) ← divisor lab s
