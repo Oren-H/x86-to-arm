@@ -141,6 +141,10 @@ swap, of which 20 GB were used, and about 17 GB of disk.
 Three files need more memory than such a machine has: `ConLecheX86Text/PinData_7dff9c53.lean` (more than 20 GB) and
 `ClosedUses.lean` (20 GB) and `ClosedNames.lean` (10 GB) in `ConLecheX86/F2/Compose/`. Let each of them run alone.
 
+**Run in this repository**, on 2026-12-29: everything else. `build.sh` gave the same file, with the SHA-256 above; `kernel.sh`
+and `kernel.sh --theorem` passed (`doppio_arm_of`, the theorem with the release's statement about the two calls as its
+premise, with the three axioms), and so did `kernel/test.py`, `check_text.sh`, `decode_test.py` and `test.py`.
+
 Not done for this theorem: what the release's `check.sh` does after the build, the export of the proof and its check by
 con-leche and by Doppio. So far only Lean's own kernel has checked it.
 
