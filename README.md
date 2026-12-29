@@ -81,17 +81,18 @@ ARM code cannot call it directly. `x86_call` does the change, with a stack of it
   `cltd`, `cqto`
 - `jmp` and `jcc` to a label, `call` of a label, `jmp` and `call` through a register or memory (`jmp *%rax`,
   `call *8(%rdi)`), `ret`
+- operands in memory through registers, or at a label with or without an offset (`t(%rip)`, `t+8(%rip)`)
 - numbers, strings and differences of two labels (`.long .L4-.L2`, 4 or 8 bytes) in `.rodata` and `.data`, zeros in
-  `.bss`. So the jump tables that gcc makes for a `switch` work
+  `.bss` and by `.comm`. So static data works, and the jump tables that gcc makes for a `switch`
 
 Many of these only in some widths, or only where certain flags are not used afterwards. `trOp` and `trDir` in
 [`X86Arm/Translate.lean`](X86Arm/Translate.lean) are the exact list.
 
 Not translated: SSE and AVX, absolute addresses (use `%rip`), also as data (`.quad f`), the parity flag, the registers
 `ah` to `dh`, division of 8 and 16 bits, rotations through the carry (`rcl`, `rcr`), atomic instructions, system calls.
-Gaps that code from gcc runs into: an address with an offset from a label (`t+8(%rip)`, one element of a static array),
-`.comm` (static data that starts as zero), `divb` and `idivw` (some divisions of `char` and `short`), `ah` in some
-divisions of a `signed char` by a constant, `leave` (only at `-O0`), and debug information (`-g`). A program that contains something
+Gaps that code from gcc runs into: pointers as static data (`.quad f`, for example an array of strings), `divb` and
+`idivw` (some divisions of `char` and `short`), `ah` in some divisions of a `signed char` by a constant, `leave` (only at
+`-O0`), and debug information (`-g`). A program that contains something
 that is not translated is refused as a whole, with the file and the line.
 
 All functions that are called have to be in the files given. A label without `.globl` belongs to its file, as for the GNU
@@ -104,7 +105,7 @@ tools: where files share a name, such as gcc's `.L4`, `x86arm` gives each of the
 python3 tests/run.py      # 20 seconds
 ```
 
-calls about 120 functions, compiled and hand-written, 327 thousand times, on x86-64 and translated under qemu, and compares the
+calls about 130 functions, compiled and hand-written, 350 thousand times, on x86-64 and translated under qemu, and compares the
 answers. It also checks that the programs in `tests/refused/` are refused. The x86-64 machine needs BMI2, for `rorx`.
 
 ## What is where

@@ -82,7 +82,10 @@ The theorem is about `q`, a list of directives. These steps are outside it:
    `movswl %ax, %eax` and `movsbw %al, %ax`. Kraken does
    not have `cltd` and `cqto`; they are read as three and six instructions that change no flag (`cltd_exact`,
    `cqto_exact`). Its parser has no `*` before the target of an indirect jump or call: `Main.lean` takes it away, only
-   before a register or a memory operand with one, and also a `notrack`.
+   before a register or a memory operand with one, and also a `notrack`. gcc's `8+t(%rip)` is read as `t+8(%rip)`, the
+   only order that the parser knows. What `.comm` defines comes after the whole `.bss`, as the GNU linker does it. It
+   belongs to its file after a `.local`, else it counts as a label with `.globl`; two of one name are an error, where the
+   linker would merge them.
 
    Where several files have a label of the same name, those without `.globl` get new names, in the definition and in every
    use (`definitions`, `meant`, `bindLabels`). The program then checks that the labels of each changed directive are the
@@ -101,7 +104,7 @@ The theorem is about `q`, a list of directives. These steps are outside it:
 
 ## What is tested
 
-`tests/run.py` runs about 120 functions on both machines (AArch64 under qemu) and compares 327 thousand answers. Changed
+`tests/run.py` runs about 130 functions on both machines (AArch64 under qemu) and compares 350 thousand answers. Changed
 instructions put into the translation by hand were noticed nearly always; those that were not and that somebody looked at
 made no difference to a result.
 Of Doppio's checker, 626 thousand directives, `x86arm` makes the same instructions and data as the earlier program that
