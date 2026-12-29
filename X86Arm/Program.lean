@@ -220,23 +220,43 @@ section
 variable {L : LabelLive} {p : List (Live × XDir)} {bs : List (List ADir)}
 variable [l : WellFormedLayout (Instr := AInstr) (Const := Kraken.AArch64.ConstExpr) bs.flatten]
 
-theorem off_end (h : trBlocks L p = some bs) :
-    off bs p.length = Program.size (Instr := AInstr) (Const := Kraken.AArch64.ConstExpr) bs.flatten := by
-  unfold off
-  rw [← (trBlocks_get h).1, idx_end, ← Program.map_size_toExecutable_eq, Kraken.Executable.sizeBefore,
-    List.take_of_length_le]
-  simp [Layout.apply]
+omit l in
+theorem block_first {L : LabelLive} {f f' : Live} {i} {b : List ADir} (h : trDir L f f' (.instr i) = some b) :
+    ∃ x, b[0]? = some (.instr x) := by
+  cases trDir_shape h with
+  | instr h0 hi =>
+    obtain ⟨y, hy⟩ : ∃ y, b[0]? = some y := ⟨_, List.getElem?_eq_getElem (List.length_pos_iff.mpr h0)⟩
+    obtain ⟨x, rfl⟩ := hi y (List.mem_of_getElem? hy)
+    exact ⟨x, hy⟩
+
+/-- Where a flag is live, an instruction follows. -/
+theorem live_instr (h4 : Four bs.flatten) (h : trBlocks L p = some bs) {k : Nat} (hk : k ≤ p.length)
+    (hf : liveAt p k ≠ .none) : ∃ i x, (arm bs)[i]? = some (.instr x) ∧ (arm bs).toExecutable.sizeBefore i = off bs k := by
+  obtain ⟨n, hn⟩ : ∃ n, p.length - k = n := ⟨_, rfl⟩
+  induction n generalizing k with
+  | zero => exact absurd (liveAt_end (by omega)) hf
+  | succ n ih =>
+    obtain ⟨⟨f, d⟩, hx⟩ : ∃ x, p[k]? = some x := ⟨_, List.getElem?_eq_getElem (by omega)⟩
+    rcases off_succ h4 h hx with ⟨i, n, rfl, _, _⟩ | ⟨n, _, h1, e⟩ | ⟨h1, _⟩
+    · obtain ⟨b, hb, ht⟩ := (trBlocks_get h).2 k f _ hx
+      obtain ⟨x, hx⟩ := block_first ht
+      exact ⟨_, x, flatten_get hb hx, rfl⟩
+    · obtain ⟨i, x, h2, h3⟩ := ih (k := k + 1) (by omega) (by rw [← h1, ← liveAt_get hx]; exact hf) (by omega)
+      exact ⟨i, x, h2, h3.trans e⟩
+    · exact absurd ((liveAt_get hx).trans h1) hf
 
 theorem live_inside (h4 : Four bs.flatten) (h : trBlocks L p = some bs) {k : Nat} (hk : k ≤ p.length)
     (hf : liveAt p k ≠ .none) :
     Inside (arm bs) (ax p bs 1 k) ∧ Inside (arm bs) (ax p bs 2 k) ∧ Inside (arm bs) (aa bs k) := by
-  have g1 := pos_mono h4 h (c := 1) (by omega) hk (Nat.le_refl _)
-  have g2 := gap h4 h (k := k) (j := p.length) hf (Nat.le_refl _)
-  have g3 : off bs p.length = Program.size (arm bs) := off_end h
-  simp only [pos, shift, hf, liveAt_end (Nat.le_refl p.length), ite_true, ite_false] at g1
-  rw [g3] at g1 g2
-  refine ⟨⟨off bs k + 1, by omega, ?_⟩, ⟨off bs k + 2, by omega, ?_⟩, ⟨off bs k, by omega, rfl⟩⟩ <;>
-    simp only [ax, pos, shift, hf, ite_false]
+  obtain ⟨i, x, hx, e⟩ := live_instr h4 h hk hf
+  have hz : l.size i = 4 := by unfold Layout.size; rw [hx]; exact h4 _ _ hx
+  have key (n : Nat) (hn : n < 4) : Inside (arm bs) (l.start + .ofNat (off bs k + n)) := by
+    refine ⟨i, n, fun a f h => (nomatch hx.symm.trans h), by omega, ?_⟩
+    show _ = l.start + .ofNat ((arm bs).toExecutable.sizeBefore i) + .ofNat n
+    rw [e]
+    apply Int64.toBitVec_inj.mp
+    simp [BitVec.add_assoc]
+  refine ⟨?_, ?_, key 0 (by omega)⟩ <;> simp only [ax, pos, shift, hf, ite_false] <;> exact key _ (by omega)
 
 theorem Match.shows (h4 : Four bs.flatten) (h : trBlocks L p = some bs) {post1 post2 E1 E2 t}
     (hm : Match p bs post1 post2 E1 E2 t) : ∃ g s v1 v2, Shows (arm bs) post1 post2 t g s v1 v2 := by
@@ -251,23 +271,68 @@ theorem Match.shows (h4 : Four bs.flatten) (h : trBlocks L p = some bs) {post1 p
     · exact .inl ⟨ax_clean hf, ax_clean hf⟩
     · exact .inr ⟨hf, live_inside h4 h hk hf⟩
 
-/-- At an address outside the AArch64 program nothing of the x86-64 program starts either. -/
-theorem outside_stuck (h4 : Four bs.flatten) (h : trBlocks L p = some bs) (h0 : headLive p = .none) {c : Nat}
-    (hc : c ≤ 2) {ra : Int64} (ho : ¬ Inside (arm bs) ra) :
-    letI := placeWf h4 h h0 c hc
-    ZeroSizePrefix ((prog p).toExecutable.directivesAtAddress ra) [] := by
+/-- **From an address outside of the AArch64 program the x86-64 program gets nowhere**: nothing of it starts there, or a
+gap between two sections, where a step would be a fault. -/
+theorem outside_step (h4 : Four bs.flatten) (h : trBlocks L p = some bs) (h0 : headLive p = .none) {c : Nat}
+    (hc : c ≤ 2) {ra : Int64} (ho : ¬ Inside (arm bs) ra) {Rd Wr : Nat → Prop} {Ex : Std.Rco Int64 → Prop} {s : XData}
+    {post : Kraken.X64.MachineState → Prop} (hs : letI := placeWf h4 h h0 c hc;
+      stepX Rd Wr Ex (prog p).toExecutable ⟨s, ra⟩ post) : post ⟨s, ra⟩ := by
   letI := placeWf h4 h h0 c hc
-  refine (dirs_at (prog p) ra).resolve_right ?_
-  rintro ⟨m, d, hm, zm, em⟩
+  rcases dirs_at (prog p) ra with hz | ⟨m, d, hm, zm, em⟩
+  · exact stepX_stuck hz hs
+  exfalso
   obtain ⟨f, km⟩ := prog_get hm
   have lm := (List.getElem?_eq_some_iff.mp km).1
   have em' := (ax_eq h4 h h0 (c := c) hc (Nat.le_of_lt lm)).symm.trans em
-  have h1 : pos p bs c m < pos p bs c (m + 1) := by
-    rw [place_size h4 h hc km]; exact Nat.lt_add_of_pos_right zm
-  have h2 := pos_mono h4 h hc (show m + 1 ≤ p.length from lm) (Nat.le_refl _)
-  have h3 : pos p bs c p.length = Program.size (arm bs) := by
-    rw [pos, liveAt_end (Nat.le_refl _), shift_none]; exact off_end h
-  exact ho ⟨pos p bs c m, by omega, em'.symm⟩
+  by_cases hf : liveAt p m = .none
+  · obtain ⟨b, hb, ht⟩ := (trBlocks_get h).2 m f d km
+    -- the first directive of the block is at the same address
+    have key {y : ADir} (hy : b[0]? = some y) (hn : ∀ a f, y ≠ .align a f)
+        (hz : 0 < l.size (idx bs m)) : False := by
+      have hq := flatten_get hb hy
+      refine ho ⟨idx bs m, 0, fun a f h => hn a f (Option.some.inj (hq.symm.trans h)), hz, ?_⟩
+      rw [← em', ax_clean hf]
+      show aa bs m = aa bs m + 0
+      simp
+    have sz {y : ADir} (hy : b[0]? = some y) : (arm bs)[idx bs m]? = some y := flatten_get hb hy
+    unfold Layout.size at zm
+    rw [hm] at zm
+    generalize hs' : trDir_shape ht = sh
+    clear hs'
+    cases sh with
+    | instr h0 hi =>
+      obtain ⟨x, hx⟩ := block_first ht
+      refine key hx (by simp) ?_
+      unfold Layout.size
+      rw [sz hx]
+      exact l.instrSize_pos _
+    | label => exact Nat.lt_irrefl _ zm
+    | bytes =>
+      refine key rfl (by simp) ?_
+      unfold Layout.size
+      rw [sz rfl]; exact zm
+    | word =>
+      refine key rfl (by simp) ?_
+      unfold Layout.size
+      rw [sz rfl]; exact zm
+    | align h1 h2 =>
+      have hz : 0 < (place p bs c).size m := by unfold Layout.size; rw [hm]; exact zm
+      have hs := stepX_at hm hz (em ▸ hs)
+      have hne : (prog p).toExecutable.addrOf m ≠ (prog p).toExecutable.addrOf (m + 1) := by
+        rw [ax_eq h4 h h0 hc (Nat.le_of_lt lm), ax_eq h4 h h0 hc (k := m + 1) lm]
+        intro e
+        have e1 := ax_inj h4 h h0 hc hc (j := m) (k := m + 1) (Nat.le_of_lt lm) lm e
+        have e2 := place_size h4 h hc km
+        omega
+      unfold trDir at ht
+      split at ht <;> simp_all [Kraken.X64.Directive.interp, AllP]
+  · have hi := live_inside h4 h (Nat.le_of_lt lm) hf
+    rcases show c = 0 ∨ c = 1 ∨ c = 2 by omega with rfl | rfl | rfl
+    · exact ho (em' ▸ by
+        have : ax p bs 0 m = aa bs m := by unfold ax aa pos shift; simp
+        rw [this]; exact hi.2.2)
+    · exact ho (em' ▸ hi.1)
+    · exact ho (em' ▸ hi.2.1)
 
 /-- **Both runs return, or neither**: a return address outside the program is the end of both. -/
 theorem runs_return (h4 : Four bs.flatten) (h : trBlocks L p = some bs) (h0 : headLive p = .none)
@@ -298,11 +363,11 @@ theorem runs_return (h4 : Four bs.flatten) (h : trBlocks L p = some bs) (h0 : he
   · obtain ⟨_, k2, k3⟩ := key (.inl e)
     subst k2
     exact ⟨k3, s', hr'.weaken (sub_none _), q1,
-      (letI := placeWf h4 h h0 2 (by omega); stuck_post (outside_stuck h4 h h0 (by omega) ho) e2).2⟩
+      (letI := placeWf h4 h h0 2 (by omega); stay_post (fun _ => outside_step h4 h h0 (by omega) ho) e2).2⟩
   · obtain ⟨k1, _, k3⟩ := key (.inr e)
     subst k1
     exact ⟨k3, s', hr'.weaken (sub_none _),
-      (letI := placeWf h4 h h0 1 (by omega); stuck_post (outside_stuck h4 h h0 (by omega) ho) e1).2, q2⟩
+      (letI := placeWf h4 h h0 1 (by omega); stay_post (fun _ => outside_step h4 h h0 (by omega) ho) e1).2, q2⟩
 
 end
 

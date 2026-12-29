@@ -118,16 +118,22 @@ theorem stepX_stuck {p : XProg} [l : WellFormedLayout p] {s : XData} {v : Int64}
   rw [Kraken.X64.Directives.interp_directivesAtAddress_of_zeroSizePrefix h] at hs
   exact hs
 
-/-- From an address where nothing starts, a run gets nowhere. -/
-theorem stuck_post {p : XProg} [l : WellFormedLayout p] {s : XData} {v : Int64}
-    (h : ZeroSizePrefix (p.toExecutable.directivesAtAddress v) []) {post}
-    (hs : Eventually (stepX Rd Wr Ex p.toExecutable) post ⟨s, v⟩) : post ⟨s, v⟩ := by
+/-- Where a step stays, a run gets nowhere. -/
+theorem stay_post {e : Kraken.X64.Executable} {s : XData} {v : Int64}
+    (h : ∀ post, stepX Rd Wr Ex e ⟨s, v⟩ post → post ⟨s, v⟩) {post}
+    (hs : Eventually (stepX Rd Wr Ex e) post ⟨s, v⟩) : post ⟨s, v⟩ := by
   generalize hx : (⟨s, v⟩ : Kraken.X64.MachineState) = x at hs
   induction hs with
   | done _ h => exact h
   | step y mid hm _ ih =>
     subst hx
-    exact ih _ (stepX_stuck h hm) rfl
+    exact ih _ (h _ hm) rfl
+
+/-- From an address where nothing starts, a run gets nowhere. -/
+theorem stuck_post {p : XProg} [l : WellFormedLayout p] {s : XData} {v : Int64}
+    (h : ZeroSizePrefix (p.toExecutable.directivesAtAddress v) []) {post}
+    (hs : Eventually (stepX Rd Wr Ex p.toExecutable) post ⟨s, v⟩) : post ⟨s, v⟩ :=
+  stay_post (fun _ => stepX_stuck h) hs
 
 theorem stepX_at {p : XProg} [l : WellFormedLayout p] {m : Nat} {d : XDir} (hd : p[m]? = some d) (hz : 0 < l.size m)
     {s : XData} {post} (hs : stepX Rd Wr Ex p.toExecutable ⟨s, p.toExecutable.addrOf m⟩ post) :

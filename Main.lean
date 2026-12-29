@@ -1,5 +1,6 @@
 import X86Arm.Annotate
-import X86Arm.WholeProgram
+import X86Arm.Library
+import X86Arm.CLibrary
 import Kraken.X64.Parser
 import Kraken.X64.LabelSet
 import Kraken.AArch64.Print
@@ -16,6 +17,10 @@ are the entries of `translateProgram_returns` (`X86Arm/WholeProgram.lean`).
 The program of that theorem is the code of all files, then `.rodata`, `.data` and `.bss`, with an `.align` between each
 two, for which a placement may take any size. Two things are left out of it: alignments inside the code, which only move
 it, and symbol types and sizes.
+
+A label that no file defines has to be one of the C library (`X86Arm/CLibrary.lean`). The program with the labels `x86.puts`
+and so on, which nobody defines there, is the one of `translateProgram_returns_lib` (`X86Arm/Library.lean`). The adapters
+that are printed under these labels belong to what is assumed there of the library.
 
 Reading, printing and this whole file are outside the theorem. The live flags that `analyse` finds are not: they are an
 annotation that `translateProgram` checks.
@@ -152,12 +157,25 @@ def labelFirst (l : String) : String :=
     | _ => l
   | _ => l
 
+/-- The global offset table holds the address of a symbol: to load it from there is to take the address, which `leaq` does
+without a table. -/
+def withoutTable (l : String) : String :=
+  match l.splitOn "@GOTPCREL(%rip)" with
+  | [a, b] =>
+    let l := (a.splitToList fun c => c == ' ' || c == '*').getLast?.getD ""
+    let w := ((a.splitOn " ").headD "")
+    let between := ((a.drop w.length).toString.dropEnd l.length).trimAscii.toString
+    if isLabel l && w == "movq" && between == "" && b.startsWith "," then s!"leaq {l}(%rip){b}"
+    else if isLabel l && (w == "call" || w == "jmp") && between == "*" && b == "" then s!"{w} {l}" else a ++ "@GOTPCREL(%rip)" ++ b
+  | _ => l
+
 /-- The instruction as Kraken's parser wants it. It has no `*` before the target of an indirect jump or call. Without
 it, `jmp *f` would become `jmp f`, so the `*` goes only where a register or a memory operand with one follows. `notrack`
 is about Intel's shadow stack and does not change where the jump goes. `rep bsf` has the bytes of `tzcnt`; gcc writes it
 where a source of 0, for which older processors do a `bsf`, does not matter. -/
 def instruction (l : String) : Option String :=
-  let l := labelFirst (l.replace "@PLT" "")
+  let l := labelFirst (withoutTable (l.replace "@PLT" ""))
+  if l.contains '@' then none else
   -- other names of three moves
   if l == "cltq" then some "movslq %eax, %rax" else
   if l == "cwtl" then some "movswl %ax, %eax" else
@@ -309,6 +327,12 @@ structure Def where
   global : Bool
   name : String
 
+/-- The name of `main` in the translation. C has no names with a dot. -/
+def mainLabel : String := CLibrary.label "main"
+
+/-- Is that a name of the C library? -/
+def inLibrary (l : String) : Bool := CLibrary.adapters.contains l || CLibrary.variables.contains l
+
 /-- The labels that the files define, by the names that they have there. -/
 abbrev Defs := Std.HashMap String (List Def)
 
@@ -321,11 +345,17 @@ def definitions (globals : Array (String × String)) (ds : Array (Src × XDir)) 
     if let .label l := d then
       let g := globl.contains (s.file, l)
       let others := defs.getD l []
+      if g && inLibrary l then
+        s.fail "the C library has this name, and would call this one as if it were AArch64 code; choose another"
+      if CLibrary.adapters.contains (l.drop (CLibrary.label "").length).toString && l.startsWith (CLibrary.label "") then
+        s.fail "this name is taken"
       -- a name that starts with a digit cannot get a new one here
       if others.any (fun o => o.file == s.file || (o.global && g)) || (!others.isEmpty && !isLabel l) then
         s.fail "this label is defined twice"
       defs := defs.insert l (others ++ [⟨s.file, g, l⟩])
       taken := taken.insert l
+  -- the C library calls `main`, but not as translated code wants it: `runtime/x86_start.c` does
+  defs := defs.alter "main" fun o => o.map fun o => o.map fun o => if o.global then { o with name := mainLabel } else o
   for (s, d) in ds do
     if let .label l := d then
       let same := defs.getD l []
@@ -345,7 +375,10 @@ def meant (defs : Defs) (s : Src) (l : String) : IO String := do
   if let some d := same.find? (·.global) then return d.name
   match same with
   | [d] => return d.name
-  | [] => s.fail s!"the label {l} is not defined in these files"
+  | [] =>
+    if CLibrary.adapters.contains l then return CLibrary.label l
+    if CLibrary.variables.contains l then return l
+    s.fail s!"the label {l} is not defined in these files, and not known as one of the C library"
   | _ => s.fail s!"several other files define {l}, and none has a .globl for it"
 
 section
@@ -417,6 +450,17 @@ def renameDir (r : String → String) : XDir → XDir
   | d => d
 end
 
+/-- Does the directive call the function `f`, jump to it or take its address, and nothing else with it? -/
+def takesFunction (f : String) : XDir → Bool
+  | .instr (.regular _ _ op) =>
+    match op with
+    | .call (.rel (.sub (.label l) .after_current_instruction)) | .jmp (.rel (.sub (.label l) .after_current_instruction))
+    | .jcc _ l => l == f
+    | .lea _ a => a.base == some .rip && a.idx.isNone && a.disp == .sub (.label f) .after_current_instruction
+    | _ => false
+  | .word 8 (.label l) => l == f
+  | _ => false
+
 /-- The directive with the labels that it means. After a renaming, all its labels have to be the new ones, and the way
 back has to lead to the original. -/
 def bindLabels (defs : Defs) : Src × XDir → IO (Src × XDir)
@@ -428,6 +472,8 @@ def bindLabels (defs : Defs) : Src × XDir → IO (Src × XDir)
     let change (a b : List String) (l : String) := ((a.zip b).lookup l).getD l
     let d' := renameDir (change old new) d
     if d'.usedLabels != new || renameDir (change new old) d' != d then s.fail "a label cannot be renamed here"
+    for (l, n) in old.zip new do
+      if !defs.contains l && n != l && !takesFunction n d' then s.fail s!"{l} is a function, and this is no call of it"
     return (s, d')
 
 /-! ## Printing -/
@@ -461,10 +507,15 @@ def translateFiles (files : List String) : IO (Array String) := do
   let defs ← definitions input.globals (data.foldl (· ++ ·) code)
   let code ← code.mapM (bindLabels defs)
   let data ← data.mapM (·.mapM (bindLabels defs))
-  let globals := input.globals.map (·.2)
+  let globals := input.globals.map fun (_, l) => if l == "main" then mainLabel else l
   let all := data.foldl (init := code) fun p d => (p.push gap) ++ d
   let p := all.map (·.2)
-  let (live, labels) := analyse p {}
+  let definedLabels : Std.HashSet String := .ofArray (p.filterMap fun d => match d with | .label l => some l | _ => none)
+  -- what the library defines: no flag is live there
+  let outside := (Std.HashSet.ofArray (p.flatMap fun d => d.usedLabels.toArray)).toArray.filter fun l =>
+    !(definedLabels.contains l)
+  let functions := CLibrary.adapters.toArray.filter fun (n, _) => outside.contains (CLibrary.label n)
+  let (live, labels) := analyse p (.ofList (outside.toList.map (·, .none)))
   let L : LabelLive := (labels[·]?)
   let entries := code.toList.filterMap fun (_, d) => match d with
     | .label l => if globals.contains l then some l else none
@@ -484,7 +535,11 @@ def translateFiles (files : List String) : IO (Array String) := do
     let e3 := q.size - bs; let e2 := e3 - 1 - da; let e1 := e2 - 1 - ro
     let part a b := (q.extract a b).toList
     IO.eprintln s!"{p.size - 3} directives became {q.size - 3}; {entries.length} entries"
-    let mut out := showPart "    .text" "function" globals (part 0 (e1 - 1))
+    let mut out := #["    .text"]
+    for (n, code) in functions.qsort (·.1 < ·.1) do
+      let l := CLibrary.label n
+      out := out ++ #[s!"    .type {l}, %function", s!"{l}:"] ++ (code.map ("    " ++ ·)).toArray
+    out := out ++ showPart "" "function" globals (part 0 (e1 - 1))
     if ro > 0 then out := out ++ showPart "    .section .rodata" "object" globals (part e1 (e2 - 1))
     if da > 0 then out := out ++ showPart "    .data" "object" globals (part e2 (e3 - 1))
     if bs > 0 then out := out ++ showPart "    .bss" "object" globals (part e3 q.size)
