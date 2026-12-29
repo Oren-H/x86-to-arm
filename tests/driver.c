@@ -17,10 +17,13 @@ static u64 call(void *f, u64 a, u64 b, u64 c, u64 d) { return ((u64 (*)(u64, u64
 #endif
 
 #define FUNCTIONS(X) X(gcd, 64) X(fib, 64) X(collatz, 32) X(order, 64) X(next, 64) \
-  X(add128, 64) X(sub128, 64) X(mulmod, 64) X(keepcarry, 64) X(bits, 64) X(narrow, 64) X(memory, 64)
+  X(add128, 64) X(sub128, 64) X(mulmod, 64) X(keepcarry, 64) X(bits, 64) X(narrow, 64) X(memory, 64) \
+  X(quot64, 64) X(rem64, 64) X(quot32, 64) X(rem32, 64) X(both64, 64) X(floordiv, 64) X(gcd_signed, 64) \
+  X(constants, 64) X(decimal, 64) X(extend, 64) X(idiv_rdx, 64) X(divide_const, 64)
 #define DECLARE(f, w) extern void f(void);
 FUNCTIONS(DECLARE)
 extern void hash(void), sort(void), crc32(void), same(void);
+extern void idivq_all(void), idivl_all(void), idivq_self(void), idivl_self(void), both32(void);
 
 static u64 seed = 1;
 static u64 rnd(void) { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; return seed; }
@@ -42,6 +45,52 @@ static u64 arg(void) {
   u64 r = call((void *)f, a, b, c, d); if (w == 32) r = (uint32_t)r; \
   printf(#f " %llx %llx %llx %llx = %llx\n", (long long)a, (long long)b, (long long)c, (long long)d, (long long)r); }
 
+/* The division of `high:low` by b, 2 * w bits by w, if x86-64 has no fault there: every number that f writes. */
+static void divide(const char *name, void (*f)(void), int w, int n, u64 high, u64 low, u64 b) {
+  __int128 a, q; int64_t c = w == 64 ? (int64_t)b : (int32_t)b;
+  if (w == 64) a = (__int128)((unsigned __int128)high << 64 | low); else a = (int64_t)(high << 32 | (uint32_t)low);
+  if (c == 0 || (c == -1 && w == 64 && a == (__int128)((unsigned __int128)1 << 127))) return;
+  q = a / c;
+  if (q != (w == 64 ? (__int128)(int64_t)q : (__int128)(int32_t)q)) return;
+  u64 out[40] = {0};
+  call((void *)f, high, low, b, (u64)out);
+  printf("%s %llx %llx %llx =", name, (long long)high, (long long)low, (long long)b);
+  for (int i = 0; i < n; i++) printf(" %llx", (long long)out[i]);
+  printf("\n");
+}
+
+static void signed_division(void) {
+  static const int64_t edge[] = {0, 1, 2, 3, 7, 10, 0x7ffffffe, 0x7fffffff, 0x80000000, 0x80000001, 0xffffffff, 0x100000000,
+    INT64_MAX - 1, INT64_MAX, INT64_MIN, INT64_MIN + 1, -1, -2, -3, -7, -10, INT32_MIN, INT32_MIN + 1, -0x100000000};
+  enum { N = sizeof edge / sizeof *edge };
+  int random = 0;
+  for (int i = 0; i < N * N + 3000; i++) {
+    /* a / b; then a dividend made as q * b + r, which needs up to 128 bits, and those one below and above */
+    if (i >= N * N) random = 1;
+    int64_t a = random ? (int64_t)arg() : edge[i / N], b = random ? (int64_t)arg() : edge[i % N];
+    __int128 r = b ? (__int128)(arg() % (b < 0 ? -(u64)b : (u64)b)) : 0, m = (__int128)a * b;
+    divide("idivq_all", idivq_all, 64, 36, a >> 63, a, b);
+    u64 j1 = rnd() << 32, j2 = rnd() << 32; /* upper halves that must not matter */
+    divide("idivl_all", idivl_all, 32, 36, j1 | (uint32_t)((int32_t)a >> 31), a, b);
+    for (int k = -1; k <= 1; k++) {
+      __int128 n = k ? m + k : a < 0 != b < 0 ? m - r : m + r;
+      divide("idivq_all", idivq_all, 64, 36, (u64)(n >> 64), (u64)n, b);
+      divide("idivq_self", idivq_self, 64, 2, (u64)(n >> 64), (u64)n, (u64)n);
+      int64_t l = (int64_t)(int32_t)a * (int32_t)b + (k ? k : (int32_t)b ? r % (int32_t)b : 0);
+      divide("idivl_all", idivl_all, 32, 36, j1 | (uint32_t)(l >> 32), j2 | (uint32_t)l, b);
+      divide("idivl_self", idivl_self, 32, 2, (u64)(l >> 32), (u64)l, (u64)l);
+    }
+    /* small high halves, for a division by rax itself */
+    divide("idivq_self", idivq_self, 64, 2, (u64)(a >> 32), b, b);
+    divide("idivl_self", idivl_self, 32, 2, (u64)(a % 100000), b, b);
+    int32_t d = b;
+    printf("both32 %x %x = %llx\n", (int)a, d, (long long)call((void *)both32, a, (u64)&d, 0, 0));
+#define EDGE(f) printf(#f " %llx %llx = %llx\n", (long long)a, (long long)b, (long long)call((void *)f, a, b, 0, 0));
+    EDGE(quot64) EDGE(rem64) EDGE(quot32) EDGE(rem32) EDGE(both64) EDGE(floordiv) EDGE(gcd_signed) EDGE(constants)
+    EDGE(decimal) EDGE(extend) EDGE(idiv_rdx) EDGE(divide_const)
+  }
+}
+
 int main(void) {
   FUNCTIONS(MANY)
   for (int n = 0; n < 200; n++) {
@@ -55,5 +104,6 @@ int main(void) {
   }
   static const char *const s[] = {"", "x86", "x86 to arm", "x86 to arm!", "arm"};
   for (int i = 0; i < 5; i++) printf("same %d\n", (int)call((void *)same, (u64)s[i], 0, 0, 0));
+  signed_division();
   return 0;
 }

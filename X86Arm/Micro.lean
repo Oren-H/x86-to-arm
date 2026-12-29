@@ -19,7 +19,7 @@ abbrev AInstr := Kraken.AArch64.Instr
 abbrev ADir := Kraken.AArch64.Directive
 
 /-- The three-register operations without flags. -/
-inductive Alu | add | sub | and | orr | eor | mul | lslv | lsrv | asrv | udiv
+inductive Alu | add | sub | and | orr | eor | mul | lslv | lsrv | asrv | udiv | sdiv
   deriving DecidableEq, Repr
 
 /-- A load or store offset that the encoding has: 12 bits unsigned, in units of the access size, or 9 bits signed. -/
@@ -139,7 +139,8 @@ def aluArm (op : Alu) (w : RegWidth) (d : XReg) (n m : XRegOrXzr) : AInstr :=
     | .lslv => .LSLV (xr w d) (zr w n) (zr w m)
     | .lsrv => .LSRV (xr w d) (zr w n) (zr w m)
     | .asrv => .ASRV (xr w d) (zr w n) (zr w m)
-    | .udiv => .UDIV (xr w d) (zr w n) (zr w m)⟩
+    | .udiv => .UDIV (xr w d) (zr w n) (zr w m)
+    | .sdiv => .SDIV (xr w d) (zr w n) (zr w m)⟩
 
 /-- The instruction in Kraken's syntax. -/
 def M.arm : M → AInstr

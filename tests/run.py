@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """tests/run.py: test x86arm from the assembly text to the running program. Tests, not proofs.
 
-1. tests/compiled.s and tests/hand.s are translated and linked with driver.c for AArch64. That program and the one with
+1. The files of `sources` are translated and linked with driver.c for AArch64. That program and the one with
    the original assembly on x86-64 have to print the same.
 2. Every file of tests/refused has to be refused, with a message that names the file.
 
 Needs gcc for both machines (CC_X86, CC_ARM); RUN_X86 and RUN_ARM are the commands that run a program for each, by
-default nothing and qemu-aarch64. `--compile` first makes compiled.s from compiled.c anew."""
+default nothing and qemu-aarch64. `--compile` first makes compiled.s from compiled.c anew, and signed_c.s too."""
 import concurrent.futures, os, pathlib, subprocess, sys, tempfile
 
 here = pathlib.Path(__file__).resolve().parent
@@ -15,7 +15,8 @@ CC_X86, CC_ARM = env("CC_X86", "x86_64-linux-gnu-gcc"), env("CC_ARM", "aarch64-l
 RUN_X86, RUN_ARM = env("RUN_X86", "").split(), env("RUN_ARM", "qemu-aarch64").split()
 FLAGS = ("-S -O2 -fpie -mgeneral-regs-only -fcf-protection=none -fno-asynchronous-unwind-tables -fno-jump-tables "
          "-fno-stack-protector").split()
-sources = [here / "compiled.s", here / "hand.s"]
+compiled = ["compiled", "signed_c"]
+sources = [here / "compiled.s", here / "hand.s", here / "signed_c.s", here / "signed.s"]
 
 
 def x86arm(files, out):
@@ -28,7 +29,11 @@ def refused(f, d):
 
 
 if "--compile" in sys.argv:
-    subprocess.run([CC_X86, *FLAGS, "-o", "compiled.s", "compiled.c"], check=True, cwd=here)
+    for name in compiled:
+        subprocess.run([CC_X86, *FLAGS, "-o", name + ".s", name + ".c"], check=True, cwd=here)
+        # all files are one program, so the labels that gcc numbers have to differ
+        text = here / (name + ".s")
+        if name != "compiled": text.write_text(text.read_text().replace(".L", ".L" + name + "_"))
 with tempfile.TemporaryDirectory() as d:
     r = x86arm(sources, d + "/arm.s")
     if r.returncode:

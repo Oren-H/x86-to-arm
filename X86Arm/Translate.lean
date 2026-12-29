@@ -287,6 +287,32 @@ def divCode (w : Width) (b : XRegOrXzr) : Option (List M) :=
       .msub .W32 (gpr .rdx) (.reg T1) (.reg TD) (.reg TS), .alu .orr .W32 (gpr .rax) .XZR (.reg T1)]
   | _ => none
 
+/-- The signed division of `rdx:rax`. For 64 bits: the absolute values, the unsigned division, then the signs. A mask is
+0 or -1, by the sign of a number, and `(x ^ mask) - mask` is `x` or `-x`. The mask of the quotient waits in `rax`, that
+of the remainder is the one of the dividend. -/
+def idivCode (w : Width) (b : XRegOrXzr) : Option (List M) :=
+  let ax := XRegOrXzr.reg (gpr .rax)
+  let dx := XRegOrXzr.reg (gpr .rdx)
+  match w with
+  | .W64 => some ([.asri .W64 T1 dx 63, .asri .W64 T2 b 63,
+      .alu .eor .W64 TS ax (.reg T1), .alu .eor .W64 TD dx (.reg T1),
+      .subs .W64 (.reg TS) (.reg TS) (.reg T1), .sbcs .W64 (.reg TD) (.reg TD) (.reg T1),
+      .alu .eor .W64 TA b (.reg T2), .alu .sub .W64 TA (.reg TA) (.reg T2),
+      .alu .eor .W64 (gpr .rax) (.reg T1) (.reg T2)] ++
+      divSteps (.reg TA) 64 ++
+      [.asri .W64 T1 dx 63, .alu .eor .W64 TS (.reg TS) ax, .alu .sub .W64 (gpr .rax) (.reg TS) ax,
+      .alu .eor .W64 TD (.reg TD) (.reg T1), .alu .sub .W64 (gpr .rdx) (.reg TD) (.reg T1)])
+  | .W32 => some [.lsli .W64 TS dx 32, .alu .orr .W32 TD .XZR ax, .alu .orr .W64 TS (.reg TS) (.reg TD),
+      .sxtw TD b, .alu .sdiv .W64 T1 (.reg TS) (.reg TD),
+      .msub .W32 (gpr .rdx) (.reg T1) (.reg TD) (.reg TS), .alu .orr .W32 (gpr .rax) .XZR (.reg T1)]
+  | _ => none
+
+/-- The code and the register of a divisor: its own, or `TA`, which the divisions leave alone. -/
+def divisor (lab : String → Bool) {w : Width} : RegOrMem w → Option (List M × XReg)
+  | .reg (.low r _) => some ([], gpr r)
+  | .reg _ => none
+  | s => (fetch lab TS s).map fun l => (l.code ++ [.alu .orr .W64 TA .XZR (.reg l.reg)], TA)
+
 /-- A move to a register. -/
 def movReg (lab : String → Bool) {w : Width} (r : Reg w) (s : Operand w) : Option (List M) :=
   match r, s with
@@ -415,7 +441,14 @@ def trOp (lab : String → Bool) (f live : Live) {w : Width} : XOp w → Option 
       some (l.code ++ [.alu .mul .W64 TD (.reg (gpr .rax)) (.reg l.reg),
         .umulh (gpr .rdx) (.reg (gpr .rax)) (.reg l.reg), .alu .orr .W64 (gpr .rax) .XZR (.reg TD)])
     | _ => none
-  | .div (.reg (.low r _)) => if live = .none then divCode w (.reg (gpr r)) else none
+  | .div s => do
+    if live ≠ .none then none else
+    let (c, b) ← divisor lab s
+    some (c ++ (← divCode w (.reg b)))
+  | .idiv s => do
+    if live ≠ .none then none else
+    let (c, b) ← divisor lab s
+    some (c ++ (← idivCode w (.reg b)))
   | .bsr (.low r _) s => do
     if live.cf || live.of || live.sf || !isWide w then none else
     let l ← fetch lab TS s
