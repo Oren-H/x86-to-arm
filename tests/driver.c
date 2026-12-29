@@ -39,14 +39,26 @@ static u64 call(void *f, u64 a, u64 b, u64 c, u64 d) { return ((u64 (*)(u64, u64
   X(write_q, 64) X(first_l, 64) X(trail_l, 64) X(test_l, 64) X(write_l, 64) X(frame, 64) X(structs, 64) \
   X(odds, 64) X(variable, 64) X(bitset, 64) X(positions, 64) X(vowels, 64) X(structs_O0, 64) X(odds_O0, 64) \
   X(variable_O0, 64) X(bitset_O0, 64) X(positions_O0, 64) X(vowels_O0, 64) X(structs_Os, 64) X(odds_Os, 64) \
-  X(variable_Os, 64) X(bitset_Os, 64) X(positions_Os, 64) X(vowels_Os, 64)
+  X(variable_Os, 64) X(bitset_Os, 64) X(positions_Os, 64) X(vowels_Os, 64) \
+  X(divb_all, 64) X(idivb_all, 64) X(divw_all, 64) X(idivw_all, 64) X(cwtd_all, 64) X(high_moves, 64) \
+  X(high_adds, 64) X(high_logic, 64) X(high_compare, 64) X(high_one, 64) X(carry_b, 64) X(carry_w, 64) X(mul_flags, 64)
+#define SMALL(X, O) \
+  X(i8_divide##O, 64) X(i8_quotient##O, 64) X(i8_remainder##O, 64) X(i8_constants##O, 64) \
+  X(u8_divide##O, 64) X(u8_quotient##O, 64) X(u8_remainder##O, 64) X(u8_constants##O, 64) \
+  X(i16_divide##O, 64) X(i16_quotient##O, 64) X(i16_remainder##O, 64) X(i16_constants##O, 64) \
+  X(u16_divide##O, 64) X(u16_quotient##O, 64) X(u16_remainder##O, 64) X(u16_constants##O, 64) \
+  X(date##O, 64) X(gcd8##O, 32) X(gcd16##O, 32) X(second##O, 32) X(second_signed##O, 32) X(bytes##O, 32) \
+  X(set_second##O, 32) X(blend##O, 32) X(flip_second##O, 32) X(rotate_four##O, 32) X(sum_four##O, 32) \
+  X(count##O, 32) X(sizes##O, 64)
 #define NARROW(X, O) \
   X(short_arith##O, 64) X(char_arith##O, 64) X(short_const##O, 64) X(char_const##O, 64) X(char_const2##O, 64) \
   X(char_quot5##O, 64) X(short_quot3##O, 64) X(short_quot10##O, 64) X(char_quot3##O, 64) X(short_powers##O, 64) \
   X(char_powers##O, 64) X(short_shift##O, 64) X(char_shift##O, 64) X(ushort_shift##O, 64) X(uchar_shift##O, 64) \
   X(short_div##O, 64) X(short_compare##O, 64) X(char_compare##O, 64) X(widen##O, 64) X(char_to_short##O, 64)
 #define DECLARE(f, w) extern void f(void);
-FUNCTIONS(DECLARE) NARROW(DECLARE,) NARROW(DECLARE, _O0)
+FUNCTIONS(DECLARE) NARROW(DECLARE,) NARROW(DECLARE, _O0) SMALL(DECLARE,) SMALL(DECLARE, _O0) SMALL(DECLARE, _Os)
+#define BYTES(O) put##O(void), crc_step##O(void), swap16##O(void)
+extern void BYTES(), BYTES(_O0), BYTES(_Os);
 #define ARRAYS(O) sum_short##O(void), sum_char##O(void), max_short##O(void), dot##O(void), scale##O(void), fade##O(void)
 extern void ARRAYS(), ARRAYS(_O0);
 extern void hash(void), sort(void), crc32(void), same(void);
@@ -133,6 +145,12 @@ static void arrays(void) {
     for (int i = 0; i < 64; i++) printf(" %x %x", p[i], q[i]); \
     printf("\n");
     EACH() EACH(_O0)
+#define SWAP(O) \
+    call((void *)put##O, (u64)q, n % 65, k, 0); call((void *)swap16##O, (u64)p, n % 65, 0, 0); \
+    printf("bytes" #O " %d %x", n, (unsigned)call((void *)crc_step##O, (u64)q, n % 65, 0, 0)); \
+    for (int i = 0; i < 64; i++) printf(" %x %x", p[i], q[i]); \
+    printf("\n");
+    SWAP() SWAP(_O0) SWAP(_Os)
   }
 }
 
@@ -140,6 +158,9 @@ int main(void) {
   FUNCTIONS(MANY)
   NARROW(MANY,)
   NARROW(MANY, _O0)
+  SMALL(MANY,)
+  SMALL(MANY, _O0)
+  SMALL(MANY, _Os)
   arrays();
   for (int n = 0; n < 200; n++) {
     unsigned char buf[200]; int64_t v[40]; u64 sum = 0;

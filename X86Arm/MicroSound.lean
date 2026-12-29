@@ -120,6 +120,7 @@ def M.exec (A : String → Int64) (a : AState) : M → AState
   | .sxt w d n half =>
     a.set d ((if half then ((a.get n).setWidth 16).signExtend w.bits else ((a.get n).setWidth 8).signExtend w.bits).setWidth 64)
   | .bfi d n half => a.set d ((a.reg d &&& ~~~lowBits half) ||| (a.get n &&& lowBits half))
+  | .bfh d n => a.set d ((a.reg d &&& ~~~(0xff#64 <<< 8)) ||| ((a.get n &&& 0xff#64) <<< 8))
   | .msub w d n m b => a.set d ((a.gw w b - a.gw w n * a.gw w m).setWidth 64)
   | .umulh d n m => a.set d (BitVec.ofNat 64 ((a.get n).toNat * (a.get m).toNat / 2 ^ 64))
   | .smulh d n m => a.set d ((BitVec.ofInt 128 ((a.get n).toInt * (a.get m).toInt)).extractLsb' 64 64)
@@ -389,6 +390,10 @@ theorem sbfm_low (w : RegWidth) (x : BitVec w.bits) (half : Bool) : evalSBFM (w 
 theorem bfm_low (x y : BitVec 64) (half : Bool) : evalBFM (w := .W64) x y 0 (if half then 15 else 7) =
     (x &&& ~~~lowBits half) ||| (y &&& lowBits half) := by
   cases half <;> simp [evalBFM, lowBits]
+
+theorem bfm_high (x y : BitVec 64) : evalBFM (w := .W64) x y 56 7 =
+    (x &&& ~~~(0xff#64 <<< 8)) ||| ((y &&& 0xff#64) <<< 8) := by
+  simp [evalBFM]
 
 theorem ubfm_low (x : BitVec 32) (half : Bool) : evalUBFM (w := .W32) x 0 (if half then 15 else 7) =
     x &&& (lowBits half).setWidth 32 := by
@@ -660,6 +665,11 @@ theorem goes_exec (m : M) (hm : m.isAlu) (hA : ∀ l, m.lab = some l → label! 
       t.status fun p next jmp => ?_).to (by simp [M.exec, gw64]; rfl)
     simp only [M.arm, Operation.interp, MachineData.setRegOrZr, getZr]
     exact congrArg (fun v => next { t with regs := t.regs.setRegOrZr (xr .W64 d) v }) (bfm_low _ _ half)
+  | bfh d n =>
+    refine (goes_zr (.reg d) (((abs t).gw .W64 (.reg d) &&& ~~~(0xff#64 <<< 8)) ||| (((abs t).gw .W64 n &&& 0xff#64) <<< 8))
+      t.status fun p next jmp => ?_).to (by simp [M.exec, gw64]; rfl)
+    simp only [M.arm, Operation.interp, MachineData.setRegOrZr, getZr]
+    exact congrArg (fun v => next { t with regs := t.regs.setRegOrZr (xr .W64 d) v }) (bfm_high _ _)
   | ld | st | push | pop => cases hm
 
 theorem addr_scaled (b : BitVec 64) (i : BitVec 12) (w : MemWidth) :

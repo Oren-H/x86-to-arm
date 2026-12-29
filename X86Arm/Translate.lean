@@ -147,7 +147,8 @@ structure Loc where
 
 def fetch (lab : String → Bool) (t : XReg) {w : Width} : RegOrMem w → Option Loc
   | .reg (.low r _) => some ⟨[], gpr r, none⟩
-  | .reg _ => none
+  -- `ah` to `dh`
+  | .reg r => some ⟨[.lsri .W64 t (.reg (gpr r.base)) 8], t, none⟩
   | .mem a =>
     match addrMem lab w a with
     | some (c, b, o) => some ⟨c ++ [.ld (memW w) t b o], t, some (b, o)⟩
@@ -172,6 +173,7 @@ def writeBack {w : Width} (d : RegOrMem w) (m : Option (XReg × Off)) : Option (
     | .W8 => some [.bfi (gpr r) (.reg TD) false]
     | .W16 => some [.bfi (gpr r) (.reg TD) true]
     | _ => some []
+  | .reg r, _ => some [.bfh (gpr r.base) (.reg TD)]
   | .mem _, some (b, o) => some [.st (memW w) (.reg TD) b o]
   | _, _ => none
 
@@ -241,6 +243,38 @@ def unary (lab : String → Bool) {w : Width} (d : RegOrMem w) (k : XReg → XRe
   let c ← k (resReg d) (.reg l.reg)
   let e ← writeBack d l.mem
   some (l.code ++ c ++ e)
+
+/-! ## 8 and 16 bits with a carry, or with the flags of `inc`, `dec` and `neg`
+
+The operands go to the top of 32 bits, where AArch64 sets the flags as x86-64 does, and the result comes back down. After a
+borrow the bits below the result are ones, so that the zero flag is not right there. -/
+
+/-- `d := b - a`, with the borrow of the carry flag. -/
+def sbbNarrow (w : Width) (d : XReg) (b a : XRegOrXzr) : List M :=
+  [.lsli .W32 T1 b (up w), .lsli .W32 T2 a (up w), .sbcs .W32 (.reg T1) (.reg T1) (.reg T2), .lsri .W32 d (.reg T1) (up w)]
+
+/-- `T2 := ~a` and `b - T2`, with a borrow where there is no carry; the carry flag is then the one of x86-64. -/
+def adcNarrow (w : Width) (live : Live) (d : XReg) (b a : XRegOrXzr) : List M :=
+  flipC ++ (loadImm T2 (-1) ++ (.alu .eor .W32 T2 a (.reg T2) :: sbbNarrow w d b (.reg T2))) ++
+    (if live.cf then flipC else [])
+
+/-- `d := a + 1` or `a - 1`; the carry flag is not the one of x86-64. -/
+def stepNarrow (op : Bin) (w : Width) (d : XReg) (a : XRegOrXzr) : List M :=
+  [.lsli .W32 T1 a (up w), .movz T2 1 0, .lsli .W32 T2 (.reg T2) (up w),
+    (if op = .add then .adds .W32 (.reg T1) (.reg T1) (.reg T2) else .subs .W32 (.reg T1) (.reg T1) (.reg T2)),
+    .lsri .W32 d (.reg T1) (up w)]
+
+def negNarrow (w : Width) (d : XReg) (a : XRegOrXzr) : List M :=
+  [.lsli .W32 T1 a (up w), .subs .W32 (.reg T1) .XZR (.reg T1), .lsri .W32 d (.reg T1) (up w)]
+
+/-- `xchg` of two registers of 8 or 16 bits. -/
+def xchgNarrow (lab : String → Bool) {w : Width} (r q : Reg w) : Option (List M) := do
+  let x ← fetch lab TS (.reg r)
+  let y ← fetch lab TD (.reg q)
+  let e1 ← writeBack (.reg r) none
+  let e2 ← writeBack (.reg q) none
+  some (x.code ++ [.alu .orr .W64 TS .XZR (.reg x.reg)] ++ y.code ++ [.alu .orr .W64 TD .XZR (.reg y.reg)] ++ e1 ++
+    [.alu .orr .W64 TD .XZR (.reg TS)] ++ e2)
 
 inductive Sh | shl | shr | sar
   deriving DecidableEq, Repr
@@ -376,6 +410,24 @@ def idivCode (w : Width) (b : XRegOrXzr) : Option (List M) :=
       .msub .W32 (gpr .rdx) (.reg T1) (.reg TD) (.reg TS), .alu .orr .W32 (gpr .rax) .XZR (.reg T1)]
   | _ => none
 
+/-- The division of `ax` (8 bits) or of `dx:ax` (16 bits), as one of 32 bits: all numbers fit. Then the quotient goes to
+`al` and the remainder to `ah`, or to `ax` and `dx`. -/
+def smallDiv (signed : Bool) (w : Width) (b : XRegOrXzr) : List M :=
+  let ax := XRegOrXzr.reg (gpr .rax)
+  let ext (d : XReg) (a : XRegOrXzr) (half : Bool) : M := if signed then .sxt .W32 d a half else .uxt d a half
+  (if w = .W8 then [ext TS ax true] else [.lsli .W32 TS (.reg (gpr .rdx)) 16, .bfi TS ax true]) ++
+  [ext TD b (w = .W16), .alu (if signed then .sdiv else .udiv) .W32 T1 (.reg TS) (.reg TD),
+    .msub .W32 TD (.reg T1) (.reg TD) (.reg TS)] ++
+  (if w = .W8 then [.bfi (gpr .rax) (.reg T1) false, .bfh (gpr .rax) (.reg TD)]
+    else [.bfi (gpr .rax) (.reg T1) true, .bfi (gpr .rdx) (.reg TD) true])
+
+/-- After a product of numbers without a sign, with its upper half in `rdx`: `cf` and `of` say that this is not 0. The number
+in `T1` is 0 or the smallest one with a sign, and only `0 - T1` with the latter has a borrow and an overflow. -/
+def mulFlags (live : Live) : List M :=
+  if live.cf || live.of then [.subs .W64 .XZR (.reg (gpr .rdx)) .XZR, .csetn T1 .EQ, .lsli .W64 T1 (.reg T1) 63,
+    .subs .W64 .XZR .XZR (.reg T1)]
+  else []
+
 /-- The product of `al` and the low 8 bits of `b`, in `ax`. -/
 def mulByte (signed : Bool) (b : XRegOrXzr) : List M :=
   let ext (d : XReg) (a : XRegOrXzr) : M := if signed then .sxt .W32 d a false else .uxt d a false
@@ -403,21 +455,19 @@ def stosCode (w : Width) : List M :=
 /-- The code and the register of a divisor: its own, or `TA`, which the divisions leave alone. -/
 def divisor (lab : String → Bool) {w : Width} : RegOrMem w → Option (List M × XReg)
   | .reg (.low r _) => some ([], gpr r)
-  | .reg _ => none
   | s => (fetch lab TS s).map fun l => (l.code ++ [.alu .orr .W64 TA .XZR (.reg l.reg)], TA)
 
 /-- A move to a register. -/
 def movReg (lab : String → Bool) {w : Width} (r : Reg w) (s : Operand w) : Option (List M) :=
   match r, s with
   | .low r _, .imm (.int64 v) =>
-    if isWide w then some (loadImm (gpr r) ((v.toBitVec.setWidth w.bits).setWidth 64)) else movAny r s
-  | .low r _, s => movAny r s
-  | _, _ => none
+    if isWide w then some (loadImm (gpr r) ((v.toBitVec.setWidth w.bits).setWidth 64)) else movAny (.low r w) s
+  | r, s => movAny r s
 where
-  movAny (r : Reg64) (s : Operand w) : Option (List M) := do
+  movAny (r : Reg w) (s : Operand w) : Option (List M) := do
     let (c, a) ← fetchSrc lab s
-    let e ← writeBack (.reg (.low r w)) none
-    some (c ++ [.alu .orr (rw w) (resReg (.reg (.low r w))) .XZR a] ++ e)
+    let e ← writeBack (.reg r) none
+    some (c ++ [.alu .orr (rw w) (resReg (.reg r)) .XZR a] ++ e)
 
 /-- An operation with no effect on memory or control flow, other than a load and a store of its operands. `f` holds the
 flags that are live before it, `live` those that are live after it. -/
@@ -432,7 +482,9 @@ def trOp (lab : String → Bool) (f live : Live) {w : Width} : XOp w → Option 
     | _ => some (c ++ e ++ [.st (memW w) a b o])
   | .movzx (w' := w') (.reg (.low r _)) s => keep do
     let l ← fetch lab TS s
-    if !isWide w then none else
+    if !isWide w then (match w, w' with
+      | .W16, .W8 => some (l.code ++ [.uxt TD (.reg l.reg) false, .bfi (gpr r) (.reg TD) true])
+      | _, _ => none) else
     match w' with
     | .W8 => some (l.code ++ [.uxt (gpr r) (.reg l.reg) false])
     | .W16 => some (l.code ++ [.uxt (gpr r) (.reg l.reg) true])
@@ -460,18 +512,20 @@ def trOp (lab : String → Bool) (f live : Live) {w : Width} : XOp w → Option 
     match w with
     | .W64 => if r = .rsp then none else some [.pop (gpr r) (gpr .rsp)]
     | _ => none
-  | .xchg (.reg (.low r _)) (.low q _) => keep <|
-    match w with
-    | .W64 => some [.alu .orr .W64 TD .XZR (.reg (gpr r)), .alu .orr .W64 (gpr r) .XZR (.reg (gpr q)),
+  | .xchg (.reg r) q => keep <|
+    if !isWide w then xchgNarrow lab r q else
+    match w, r, q with
+    | .W64, .low r _, .low q _ => some [.alu .orr .W64 TD .XZR (.reg (gpr r)), .alu .orr .W64 (gpr r) .XZR (.reg (gpr q)),
         .alu .orr .W64 (gpr q) .XZR (.reg TD)]
-    | _ => none
+    | _, _, _ => none
   | .bswap (.low r _) => keep (if isWide w then some [.rev (rw w) (gpr r) (.reg (gpr r))] else none)
   | .not d => keep (unary lab d fun x a => some (loadImm T1 (-1) ++ [.alu .eor (rw w) x a (.reg T1)]))
   | .setcc cc d => do
     let (u, c) ← cond cc
     if u.sub f && live.sub f then
       match w, d with
-      | .W8, .reg (.low r _) => some [.csetn TD c.invert, .bfi (gpr r) (.reg TD) false]
+      | .W8, .reg r => (writeBack (.reg r) none).map (.csetn TD c.invert :: ·)
+      | .W8, .mem a => (addrMem lab .W8 a).map fun (e, b, o) => .csetn TS c.invert :: e ++ [.st (memW .W8) (.reg TS) b o]
       | _, _ => none
     else none
   | .cmovcc cc (.low r _) s => do
@@ -497,27 +551,33 @@ def trOp (lab : String → Bool) (f live : Live) {w : Width} : XOp w → Option 
     let (c, r) ← fetchSrc lab b
     some (c ++ l.code ++ testCode w live (.reg l.reg) r)
   | .adc d s => do
-    if !f.cf || !isWide w || !live.addOk then none else
+    if !f.cf || !live.addOk then none else
     let l ← fetch lab TD d
     let (c, a) ← fetchSrc lab s
     let e ← writeBack d l.mem
+    if !isWide w then
+      if live.zf then none else some (c ++ l.code ++ adcNarrow w live (resReg d) (.reg l.reg) a ++ e)
+    else
     some (c ++ l.code ++ flipC ++ [.adcs (rw w) (.reg (resReg d)) (.reg l.reg) a] ++
       (if live.cf then flipC else []) ++ e)
   | .sbb d s => do
-    if !f.cf || !isWide w then none else
+    if !f.cf then none else
     let l ← fetch lab TD d
     let (c, a) ← fetchSrc lab s
     let e ← writeBack d l.mem
+    if !isWide w then
+      if live.zf then none else some (c ++ l.code ++ sbbNarrow w (resReg d) (.reg l.reg) a ++ e)
+    else
     some (c ++ l.code ++ [.sbcs (rw w) (.reg (resReg d)) (.reg l.reg) a] ++ e)
   | .inc d =>
     if live.cf then (if w = .W64 && f.cf then unary lab d (stepKeepC .add live) else none)
-    else if !isWide w then none
+    else if !isWide w then unary lab d fun x a => some (stepNarrow .add w x a)
     else unary lab d fun x a => some [.movz T1 1 0, .adds (rw w) (.reg x) a (.reg T1)]
   | .dec d =>
     if live.cf then (if w = .W64 && f.cf then unary lab d (stepKeepC .sub live) else none)
-    else if !isWide w then none
+    else if !isWide w then unary lab d fun x a => some (stepNarrow .sub w x a)
     else unary lab d fun x a => some [.movz T1 1 0, .subs (rw w) (.reg x) a (.reg T1)]
-  | .neg d => if !isWide w then none else unary lab d fun x a => some [.subs (rw w) (.reg x) .XZR a]
+  | .neg d => if !isWide w then unary lab d fun x a => some (negNarrow w x a) else unary lab d fun x a => some [.subs (rw w) (.reg x) .XZR a]
   | .shl d c => unary lab d (if isWide w then shiftCode .shl w live c else narrowShift .shl w live c)
   | .shr d c => unary lab d (if isWide w then shiftCode .shr w live c else narrowShift .shr w live c)
   | .sar d c => unary lab d (if isWide w then shiftCode .sar w live c else narrowShift .sar w live c)
@@ -538,18 +598,18 @@ def trOp (lab : String → Bool) (f live : Live) {w : Width} : XOp w → Option 
       some (c ++ l.code ++ [.alu .mul .W32 TD (.reg l.reg) r, .bfi (gpr x) (.reg TD) (half w)])
     | _ => none
   | .mul s => do
-    if live.cf || live.of then none else
     match w with
     | .W64 =>
       let l ← fetch lab TS s
       some (l.code ++ [.alu .mul .W64 TD (.reg (gpr .rax)) (.reg l.reg),
-        .umulh (gpr .rdx) (.reg (gpr .rax)) (.reg l.reg), .alu .orr .W64 (gpr .rax) .XZR (.reg TD)])
+        .umulh (gpr .rdx) (.reg (gpr .rax)) (.reg l.reg), .alu .orr .W64 (gpr .rax) .XZR (.reg TD)] ++ mulFlags live)
     | .W32 =>
       let l ← fetch lab TS s
       some (l.code ++ [.alu .orr .W32 TS .XZR (.reg l.reg), .alu .orr .W32 TD .XZR (.reg (gpr .rax)),
         .alu .mul .W64 TD (.reg TD) (.reg TS), .lsri .W64 (gpr .rdx) (.reg TD) 32,
-        .alu .orr .W32 (gpr .rax) .XZR (.reg TD)])
+        .alu .orr .W32 (gpr .rax) .XZR (.reg TD)] ++ mulFlags live)
     | .W8 =>
+      if live.cf || live.of then none else
       let l ← fetch lab TS s
       some (l.code ++ mulByte false (.reg l.reg))
     | .W16 => none
@@ -560,10 +620,12 @@ def trOp (lab : String → Bool) (f live : Live) {w : Width} : XOp w → Option 
   | .div s => do
     if live ≠ .none then none else
     let (c, b) ← divisor lab s
+    if !isWide w then some (c ++ smallDiv false w (.reg b)) else
     some (c ++ (← divCode w (.reg b)))
   | .idiv s => do
     if live ≠ .none then none else
     let (c, b) ← divisor lab s
+    if !isWide w then some (c ++ smallDiv true w (.reg b)) else
     some (c ++ (← idivCode w (.reg b)))
   | .bsr (.low r _) s => do
     if live.cf || live.of || live.sf || !isWide w then none else

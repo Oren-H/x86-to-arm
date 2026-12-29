@@ -231,9 +231,10 @@ def readFile (file : String) (init : Input) : IO Input := do
     let args := (rest.splitOn ",").map (·.trimAscii.toString)
     if !w.startsWith "." then
       match sec with
-      -- Kraken does not have `cltd` and `cqto`: `cltd_exact` and `cqto_exact` are about what stands for them here
+      -- Kraken does not have `cwtd`, `cltd` and `cqto`: `cwtd_exact`, `cltd_exact` and `cqto_exact` are about what stands for them here
       | some .text =>
         if l == "cltd" then out := { out with text := out.text ++ (opDirs cltd).toArray.map fun d => (s, .dir d) }
+        else if l == "cwtd" then out := { out with text := out.text ++ (opDirs cwtd).toArray.map fun d => (s, .dir d) }
         else if l == "cqto" then out := { out with text := out.text ++ (opDirs cqto).toArray.map fun d => (s, .dir d) }
         else if l == "leave" then
           out := { out with text := out.text ++ #["movq %rbp, %rsp", "popq %rbp"].map fun i => (s, .ins i) }
@@ -490,8 +491,8 @@ def showDir : ADir → String
   | .byteArray b => if b.data.all (· == 0) then s!"    .zero {b.size}" else "    " ++ toString (.byteArray b : ADir)
   | d => "    " ++ toString d
 
-def showPart (head : String) (kind : String) (globals : Array String) (ds : List ADir) : Array String :=
-  ds.foldl (init := #[head]) fun out d =>
+def showPart (head : Array String) (kind : String) (globals : Array String) (ds : List ADir) : Array String :=
+  ds.foldl (init := head) fun out d =>
     match d with
     | .label l => (if globals.contains l then out ++ #[s!"    .globl {l}", s!"    .type {l}, %{kind}"] else out).push (showDir d)
     | d => out.push (showDir d)
@@ -525,7 +526,7 @@ def translateFiles (files : List String) : IO (Array String) := do
     for l in entries do
       if L l != some .none then throw (.userError s!"{l}: a flag is used that the caller would have to set")
     for i in [0:p.size] do
-      if (trDir L live[i]! ((live[i + 1]?).getD .none) p[i]!).isNone then 
+      if (trDir L live[i]! ((live[i + 1]?).getD .none) p[i]!).isNone then
         if let some (s, _) := all[i]? then s.fail "this is not translated"
     throw (.userError "not translated")
   | some q =>
@@ -539,10 +540,10 @@ def translateFiles (files : List String) : IO (Array String) := do
     for (n, code) in functions.qsort (·.1 < ·.1) do
       let l := CLibrary.label n
       out := out ++ #[s!"    .type {l}, %function", s!"{l}:"] ++ (code.map ("    " ++ ·)).toArray
-    out := out ++ showPart "" "function" globals (part 0 (e1 - 1))
-    if ro > 0 then out := out ++ showPart "    .section .rodata" "object" globals (part e1 (e2 - 1))
-    if da > 0 then out := out ++ showPart "    .data" "object" globals (part e2 (e3 - 1))
-    if bs > 0 then out := out ++ showPart "    .bss" "object" globals (part e3 q.size)
+    out := out ++ showPart #[] "function" globals (part 0 (e1 - 1))
+    if ro > 0 then out := out ++ showPart #["    .section .rodata"] "object" globals (part e1 (e2 - 1))
+    if da > 0 then out := out ++ showPart #["    .data"] "object" globals (part e2 (e3 - 1))
+    if bs > 0 then out := out ++ showPart #["    .bss"] "object" globals (part e3 q.size)
     return out.push "    .section .note.GNU-stack,\"\",%progbits"
 
 def main (args : List String) : IO UInt32 := do

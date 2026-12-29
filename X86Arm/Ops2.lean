@@ -35,16 +35,29 @@ theorem decC_sim {d : RegOrMem .W64} {f live : Live} {c} (hf : f.cf = true)
 def negSt {n : Nat} (b : BitVec n) : Kraken.X64.StatusFlags :=
   .from_result (-b) { cf := b != 0, af := (b.take 4) != 0, of := (-b).signed != - b.signed }
 
+theorem neg_un {w : Width} {d : RegOrMem w} (hd : RmOk lab d) (s : XData) :
+    Un A lab (.neg d) d s (-(rmVal A s d)) (negSt (rmVal A s d)) := by
+  intro L hL Rd Wr Ex post p next jmp h
+  simp only [Operation.interp, allP_rm hL hd, allP_set hL hd, rmWr_status] at h
+  exact h
+
+theorem neg_frel (live : Live) {n : Nat} (x : BitVec n) : FRel live (negSt x) (subFl 0 x) := by
+  refine ⟨fun _ => ?_, fun _ => ?_, fun _ => ?_, fun _ => ?_⟩
+  · show (!(0#n).ult x) = !(x != 0#n)
+    congr 1
+    rw [Bool.eq_iff_iff]
+    simp [BitVec.ult, BitVec.toNat_eq]; omega
+  · show (0#n - x == 0) = (-x == 0); rw [BitVec.zero_sub]
+  · show (0#n - x).msb = (-x).msb; rw [BitVec.zero_sub]
+  · show (0#n).ssubOverflow x = ((-x).signed != -x.signed)
+    rw [← sub_signed, BitVec.zero_sub]
+    simp [BitVec.signed]
+
 theorem neg_sim {w : Width} {d : RegOrMem w} {f live : Live} {c} (hw : isWide w = true)
     (h : unary lab d (fun x a => some [.subs (rw w) (.reg x) .XZR a]) = some c)
     {s : XData} {a : AState} (hr : Rel f s a) (hx : XRuns A lab Rd Wr (.neg d) s) :
     Sim A lab Rd Wr live (.neg d) c s a := by
-  have hd := unary_ok h
-  have hu : Un A lab (.neg d) d s (-(rmVal A s d)) (negSt (rmVal A s d)) := by
-    intro L hL Rd Wr Ex post p next jmp h
-    simp only [Operation.interp, allP_rm hL hd, allP_set hL hd, rmWr_status] at h
-    exact h
-  refine unary_sim h hr hx hu fun k r b hk hb ho hv => ?_
+  refine unary_sim h hr hx (neg_un (unary_ok h) s) fun k r b hk hb ho hv => ?_
   cases hk
   rw [← hv]
   refine .wide hw (steps_one _ rfl) ?_ ((Keep.flags ..).trans (Keep.set _ _ _ (by simp))) ?_
@@ -62,17 +75,7 @@ theorem neg_sim {w : Width} {d : RegOrMem w} {f live : Live} {c} (hw : isWide w 
         | (show Kraken.AArch64.StatusFlags.subs _ _ _ = _
            simp only [AState.gw, get_reg, get_xzr]; rfl)
     rw [hfl]
-    generalize (b.reg r).setWidth w.bits = x
-    refine ⟨fun _ => ?_, fun _ => ?_, fun _ => ?_, fun _ => ?_⟩
-    · show (!(0#w.bits).ult x) = !(x != 0#w.bits)
-      congr 1
-      rw [Bool.eq_iff_iff]
-      simp [BitVec.ult, BitVec.toNat_eq]; omega
-    · show (0#w.bits - x == 0) = (-x == 0); rw [BitVec.zero_sub]
-    · show (0#w.bits - x).msb = (-x).msb; rw [BitVec.zero_sub]
-    · show (0#w.bits).ssubOverflow x = ((-x).signed != -x.signed)
-      rw [← sub_signed, BitVec.zero_sub]
-      simp [BitVec.signed]
+    exact neg_frel live _
 
 theorem not_sim {w : Width} {d : RegOrMem w} {f live : Live} {c} (hl : live.sub f = true)
     (h : unary lab d (fun x a => some (loadImm T1 (-1) ++ [.alu .eor (rw w) x a (.reg T1)])) = some c)

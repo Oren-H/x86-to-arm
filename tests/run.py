@@ -27,6 +27,8 @@ compiled["pointers_Os"] = ["-Os", "-DNAME(f)=f##_Os", "-DSTART=25", "pointers_c.
 compiled["static_O0"] = ["-O0", "-DNAME(f)=f##_O0", "-DSTART=-9", "static_c.c"]
 for name, level in ("strings_c", ""), ("strings_O0", "_O0"), ("strings_Os", "_Os"):
     compiled[name] = ["-" + (level[1:] or "O2"), f"-DNAME(f)=f##{level}" if level else "-DNAME(f)=f", "strings_c.c"]
+for name, level in ("small_c", ""), ("small_O0", "_O0"), ("small_Os", "_Os"):
+    compiled[name] = ["-" + (level[1:] or "O2"), f"-DNAME(f)=f##{level}" if level else "-DNAME(f)=f", "small_c.c"]
 programs = {"words": (["12"], (here / "programs/words.c").read_text()), "calls": (["one", "two"], ""),
             "format": ([], "1 2 3,4;5x 77 end word")}   # their arguments and their input
 levels = "O0", "O2"
@@ -35,7 +37,7 @@ for name in programs:
         compiled[f"programs/{name}_{level}"] = ["-" + level, f"programs/{name}.c"]
 sources = [here / f"{n}.s"
            for n in ("hand", "rotate", "tables", "signed", "wide", "narrow", "bind_a", "bind_b", "statics", "pointers",
-                     "strings", *(c for c in compiled if "/" not in c))]
+                     "strings", "small", *(c for c in compiled if "/" not in c))]
 
 
 def x86arm(files, out):
@@ -52,7 +54,7 @@ def program(name, level, d):
     s, base, (args, text) = here / f"programs/{name}_{level}.s", f"{d}/{name}_{level}", programs[name]
 
     def run(command):
-        r = subprocess.run([*command, *args], input=text, capture_output=True, text=True, timeout=60,
+        r = subprocess.run([*command, *args], input=text, capture_output=True, text=True, timeout=60, cwd=tempfile.mkdtemp(dir=d),
                            env={**os.environ, "X86ARM_TEST": "yes", "QEMU_LD_PREFIX": "/usr/aarch64-linux-gnu"})
         return r.stdout, r.stderr, r.returncode
     subprocess.run([CC_X86, "-o", base + "_x86", s, "-z", "noexecstack"], check=True)
@@ -115,6 +117,6 @@ with tempfile.TemporaryDirectory() as d:
         ok = ok and status == 0
         print(f"{number} functions of the C library: " + (message[-600:] if status else "all have an adapter that links"))
         results = list(pool.map(lambda f: refused(f, d), sorted((here / "refused").iterdir())))
-    for name, ok, message in results:
-        print(("refused  " if ok else "NOT REFUSED AS IT SHOULD BE  ") + f"{name}: {message}")
+    for name, refused, message in results:
+        print(("refused  " if refused else "NOT REFUSED AS IT SHOULD BE  ") + f"{name}: {message}")
 sys.exit(0 if same and ok and all(ok for _, ok, _ in results) else 1)

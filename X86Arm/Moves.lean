@@ -58,8 +58,7 @@ theorem orr_res (w : Width) (d : XReg) {x : XRegOrXzr} {a : AState} {v : w.type}
   have := alu_res (A := A) .or w d (b := .XZR) (u := 0) (by simp) hv
   simpa [Bin.val, Bin.alu] using this
 
-theorem movReg_ok {w : Width} {r : Reg w} {x : Operand w} {c} (h : movReg lab r x = some c) :
-    OpOk lab x ∧ ∃ q, r = .low q w := by
+theorem movReg_ok {w : Width} {r : Reg w} {x : Operand w} {c} (h : movReg lab r x = some c) : OpOk lab x := by
   have any : ∀ q, movReg.movAny lab (w := w) q x = some c → OpOk lab x := by
     intro q h
     simp only [movReg.movAny, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
@@ -68,45 +67,39 @@ theorem movReg_ok {w : Width} {r : Reg w} {x : Operand w} {c} (h : movReg lab r 
   unfold movReg at h
   split at h
   · split at h
-    · exact ⟨trivial, _, rfl⟩
-    · exact ⟨any _ h, _, rfl⟩
-  · exact ⟨any _ h, _, rfl⟩
-  · cases h
+    · trivial
+    · exact any _ h
+  · exact any _ h
 
 theorem movReg_sim {w : Width} {r : Reg w} {x : Operand w} {f live : Live} {c} (hl : live.sub f = true)
     (h : movReg lab r x = some c) {s : XData} {a : AState} (hr : Rel f s a) (hx : XRuns A lab Rd Wr (.mov (.reg r) x) s) :
     Sim A lab Rd Wr live (.mov (.reg r) x) c s a := by
-  obtain ⟨hs, q, rfl⟩ := movReg_ok h
-  have next : XNext A lab (.mov (.reg (.low q w)) x) s (rmSet A { s with status := s.status } (.reg (.low q w)) (opVal A s x)) := by
+  have hs := movReg_ok h
+  have next : XNext A lab (.mov (.reg r) x) s (rmSet A { s with status := s.status } (.reg r) (opVal A s x)) := by
     intro L hL Rd Wr Ex post p next jmp h
     simp only [Operation.interp, allP_op hL hs] at h
     exact h.2
   obtain ⟨L, hL, Ex, post, p, nx, jmp, hx⟩ := hx
   simp only [Operation.interp, allP_op hL hs] at hx
   have q1 := hx.1
-  have any : movReg.movAny lab (w := w) q x = some c → Sim A lab Rd Wr live (.mov (.reg (.low q w)) x) c s a := by
+  have any : movReg.movAny lab r x = some c → Sim A lab Rd Wr live (.mov (.reg r) x) c s a := by
     intro h
     simp only [movReg.movAny, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨⟨c1, x1⟩, h1, e, h2, rfl⟩ := h
     obtain ⟨a1, k1, k2, k3, k4, k5⟩ := fetchSrc_steps (Wr := Wr) h1 hr q1
-    have hk : Keep (resReg (.reg (.low q w) : RegOrMem w) :: scr) a
-        ((M.alu .orr (rw w) (resReg (.reg (.low q w) : RegOrMem w)) .XZR x1).exec A a1) :=
+    have hk : Keep (resReg (.reg r) :: scr) a ((M.alu .orr (rw w) (resReg (.reg r)) .XZR x1).exec A a1) :=
       (k3.mono (by simp)).trans (Keep.set _ _ _ (by simp))
     obtain ⟨a3, i1, i2⟩ := writeBack_steps (A := A) (Rd := Rd) (Wr := Wr) (live := live) h2 (mid_of hr hk)
       (fun _ h => by cases h) trivial (orr_res w _ k2) ((k4 ▸ hr.fl.sub hl :))
     exact ⟨_, a3, (k1.append (steps_one _ rfl)).append i1, i2, next⟩
   unfold movReg at h
   split at h
-  · rename_i h1 h2
-    split at h
+  · split at h
     · rename_i hw
-      cases h2; cases h1
       cases h
       exact reg_sim (hr := hr) hw (loadImm_steps _ _ _) (Keep.set _ _ _ (by simp)) (set_same ..) (hr.fl.sub hl) next
-    · cases h2; cases h1; exact any h
-  · rename_i h1 _
-    cases h1; exact any h
-  · cases h
+    · exact any h
+  · exact any h
 
 theorem movMem_sim {w : Width} {d : AddrExpr} {x : Operand w} {f live : Live} {c1 x1 e b o} (hl : live.sub f = true)
     (h1 : fetchSrc lab x = some (c1, x1)) (h2 : addrMem lab w d = some (e, b, o)) {s : XData} {a : AState}
@@ -306,18 +299,51 @@ theorem invert_eq {cc u c} (h : cond cc = some (u, c)) (y : Kraken.AArch64.Statu
   cases cc <;> cases h <;> simp [Kraken.AArch64.CondCode.invert, Kraken.AArch64.CondCode.interp] <;>
     cases y.n <;> cases y.z <;> cases y.c <;> cases y.v <;> rfl
 
-theorem setcc_sim {cc : Kraken.X64.CondCode} {r : Reg64} {u c} {f live : Live} (h : cond cc = some (u, c))
+theorem setcc_sim {cc : Kraken.X64.CondCode} {r : Reg .W8} {u c} {f live : Live} {e} (h : cond cc = some (u, c))
+    (he : writeBack (.reg r) none = some e)
     (hu : u.sub f = true) (hl : live.sub f = true) {s : XData} {a : AState} (hr : Rel f s a) :
-    Sim A lab Rd Wr live (w := .W8) (.setcc cc (.reg (.low r .W8))) [.csetn TD c.invert, .bfi (gpr r) (.reg TD) false] s a := by
+    Sim A lab Rd Wr live (w := .W8) (.setcc cc (.reg r)) (.csetn TD c.invert :: e) s a := by
   have h1 : Steps A Rd Wr [.csetn TD c.invert] a ((M.csetn TD c.invert).exec A a) := steps_one _ rfl
   have hk : Keep scr a ((M.csetn TD c.invert).exec A a) := Keep.set _ _ _ (by simp)
-  obtain ⟨a2, i1, i2⟩ := writeBack_steps (A := A) (Rd := Rd) (Wr := Wr) (live := live) (d := (.reg (.low r .W8) : RegOrMem .W8))
-    (m := none) (e := [.bfi (gpr r) (.reg TD) false]) rfl (mid_of hr (hk.mono (by simp))) (fun _ h => by cases h) trivial
+  obtain ⟨a2, i1, i2⟩ := writeBack_steps (A := A) (Rd := Rd) (Wr := Wr) (live := live) (d := (.reg r : RegOrMem .W8))
+    (m := none) he (mid_of hr (hk.mono (by simp))) (fun _ h => by cases h) trivial
     (v := BitVec.ofNat 8 (cc.interp s.status).toNat) (by
+      rw [show resReg (.reg r : RegOrMem .W8) = TD by cases r <;> rfl]
       show (((M.csetn TD c.invert).exec A a).reg TD).setWidth 8 = _
       simp only [M.exec, set_same, invert_eq h, cond_eq h hr.fl hu]
       cases cc.interp s.status <;> rfl) (hr.fl.sub hl)
   exact ⟨_, a2, h1.append i1, i2, fun hL Rd Wr Ex post p next jmp h => h⟩
+
+theorem setccMem_sim {cc : Kraken.X64.CondCode} {d : AddrExpr} {u c} {f live : Live} {e b o} (h : cond cc = some (u, c))
+    (h2 : addrMem lab .W8 d = some (e, b, o)) (hu : u.sub f = true) (hl : live.sub f = true) {s : XData} {a : AState}
+    (hr : Rel f s a) (hx : XRuns A lab Rd Wr (w := .W8) (.setcc cc (.mem d)) s) :
+    Sim A lab Rd Wr live (w := .W8) (.setcc cc (.mem d)) (.csetn TS c.invert :: e ++ [.st (memW .W8) (.reg TS) b o]) s a := by
+  have hd : RmOk lab (.mem d : RegOrMem .W8) := addrMem_ok h2
+  let v : BitVec 8 := BitVec.ofNat 8 (cc.interp s.status).toNat
+  have next : ∀ [L : Labels], Agree A lab L → ∀ (Rd Wr : Nat → Prop) (Ex : Std.Rco Int64 → Prop)
+      (post : Kraken.X64.MachineState → Prop) (p : Std.Rco Int64) (next : XData → Effects) (jmp : Int64 → XData → Effects),
+      AllP Rd Wr Ex post (Operation.interp (w := .W8) (.setcc cc (.mem d)) p s next jmp) →
+        RmWr A Wr s (.mem d : RegOrMem .W8) ∧ AllP Rd Wr Ex post (next (rmSet A s (.mem d : RegOrMem .W8) v)) := by
+    intro L hL Rd Wr Ex post p next jmp h
+    simp only [Operation.interp, allP_set hL hd] at h
+    exact h
+  obtain ⟨L, hL, Ex, post, p, nx, jmp, hx⟩ := hx
+  obtain ⟨⟨q2, q3⟩, _⟩ := next hL _ _ _ _ _ _ _ hx
+  let a1 := (M.csetn TS c.invert).exec A a
+  have hv : (a1.reg TS).setWidth 8 = v := by
+    simp only [a1, M.exec, set_same, invert_eq h, cond_eq h hr.fl hu, v]
+    cases cc.interp s.status <;> rfl
+  have hr1 : Rel f s a1 := hr.keep (Keep.set _ _ _ (by simp)) rfl
+  obtain ⟨a2, j1, j2, j3, j4, j5⟩ := addrMem_steps (A := A) (Rd := Rd) (Wr := Wr) h2 hr1.reg
+  have hr2 := hr1.keep (j3.mono (by simp)) j4
+  have hv : (a2.reg TS).setWidth 8 = v := (congrArg _ (j3.reg _ (by simp))).trans hv
+  refine ⟨rmSet A s (.mem d : RegOrMem .W8) v, _, steps_exec rfl (j1.append ⟨_, ⟨?_, ?_, rfl⟩, rfl⟩),
+    ⟨hr2.reg, ?_, hr2.fl.sub hl, hr2.df⟩, fun hL Rd Wr Ex post p nx jmp h => (next hL _ _ _ _ _ _ _ h).2⟩
+  · rw [j2, memW_bytes]; exact q2
+  · rw [j2, memW_bytes, hr2.mem]; exact q3
+  · show Mem.storeInt a2.mem _ _ _ = Mem.storeInt s.dmem _ _ _
+    rw [j2, memW_bytes, hr2.mem, ← hv]
+    rfl
 
 theorem cmovcc_sim {w : Width} {cc : Kraken.X64.CondCode} {r : Reg64} {x : RegOrMem w} {u c} {f live : Live} {l : Loc}
     (h : cond cc = some (u, c)) (hu : u.sub f = true) (hl : live.sub f = true) (hw : isWide w = true)

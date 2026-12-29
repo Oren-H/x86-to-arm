@@ -57,6 +57,8 @@ inductive M
   | sxt (w : RegWidth) (d : XReg) (n : XRegOrXzr) (half : Bool)
   /-- the low 8 or 16 bits of `n` into `d`, whose other bits stay -/
   | bfi (d : XReg) (n : XRegOrXzr) (half : Bool)
+  /-- the low 8 bits of `n` into the bits 8 to 15 of `d` -/
+  | bfh (d : XReg) (n : XRegOrXzr)
   | msub (w : RegWidth) (d : XReg) (n m a : XRegOrXzr)
   | umulh (d : XReg) (n m : XRegOrXzr)
   | smulh (d : XReg) (n m : XRegOrXzr)
@@ -173,6 +175,7 @@ def M.arm : M → AInstr
   | .sxtw d n => ⟨.W64, .SBFM (xr _ d) (zr _ n) 0 31⟩
   | .sxt w d n half => ⟨w, .SBFM (xr w d) (zr w n) 0 (if half then 15 else 7)⟩
   | .bfi d n half => ⟨.W64, .BFM (xr _ d) (zr _ n) 0 (if half then 15 else 7)⟩
+  | .bfh d n => ⟨.W64, .BFM (xr _ d) (zr _ n) 56 7⟩
   | .msub w d n m a => ⟨w, .MSUB (xr w d) (zr w n) (zr w m) (zr w a)⟩
   | .umulh d n m => ⟨.W64, .UMULH (xr _ d) (zr _ n) (zr _ m)⟩
   | .smulh d n m => ⟨.W64, .SMULH (xr _ d) (zr _ n) (zr _ m)⟩

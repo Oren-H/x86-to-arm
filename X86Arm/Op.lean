@@ -1,6 +1,6 @@
-import X86Arm.SignedDiv
+import X86Arm.SmallDiv
 import X86Arm.WideMul
-import X86Arm.Narrow
+import X86Arm.NarrowCarry
 import X86Arm.Rotate
 import X86Arm.BitOps
 import X86Arm.Strings
@@ -44,7 +44,9 @@ theorem trOp_sim {w : Width} (op : XOp w) {f live : Live} {c} (h : trOp lab f li
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨l, h1, h⟩ := h
     split at h
-    · cases h
+    · split at h
+      · cases h; exact movzbw_sim hl h1 hr hx
+      · cases h
     rename_i hw
     have hw : isWide w = true := by simpa using hw
     split at h
@@ -85,6 +87,8 @@ theorem trOp_sim {w : Width} (op : XOp w) {f live : Live} {c} (h : trOp lab f li
     · cases h
   · obtain ⟨hl, h⟩ := keep_some h
     split at h
+    · rename_i hw; exact xchgNarrow_sim (by simpa using hw) hl h hr
+    split at h
     · cases h; exact xchg_sim hl hr
     · cases h
   · obtain ⟨hl, h⟩ := keep_some h
@@ -99,7 +103,12 @@ theorem trOp_sim {w : Width} (op : XOp w) {f live : Live} {c} (h : trOp lab f li
     · rename_i h2
       simp only [Bool.and_eq_true] at h2
       split at h
-      · cases h; exact setcc_sim h1 h2.1 h2.2 hr
+      · simp only [Option.map_eq_some_iff] at h
+        obtain ⟨e, h3, rfl⟩ := h
+        exact setcc_sim h1 h3 h2.1 h2.2 hr
+      · simp only [Option.map_eq_some_iff] at h
+        obtain ⟨⟨e, b, o⟩, h3, rfl⟩ := h
+        exact setccMem_sim h1 h3 h2.1 h2.2 hr hx
       · cases h
     · cases h
   · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
@@ -130,16 +139,30 @@ theorem trOp_sim {w : Width} (op : XOp w) {f live : Live} {c} (h : trOp lab f li
     · cases h
     rename_i hg
     simp only [Bool.or_eq_true, Bool.not_eq_true', not_or, Bool.not_eq_false] at hg
-    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
-    obtain ⟨l, h1, ⟨c1, x1⟩, h2, e, h4, rfl⟩ := h
-    exact adc_sim hg.1.1 hg.1.2 hg.2 h1 h2 h4 hr hx
+    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    obtain ⟨l, h1, ⟨c1, x1⟩, h2, e, h4, h⟩ := h
+    split at h
+    · rename_i hw
+      split at h
+      · cases h
+      · rename_i hz
+        cases h; exact adcNarrow_sim hg.1 (by simpa using hw) (by simpa using hz) hg.2 h1 h2 h4 hr hx
+    · rename_i hw
+      cases h; exact adc_sim hg.1 (by simpa using hw) hg.2 h1 h2 h4 hr hx
   · split at h
     · cases h
     rename_i hg
-    simp only [Bool.or_eq_true, Bool.not_eq_true', not_or, Bool.not_eq_false] at hg
-    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
-    obtain ⟨l, h1, ⟨c1, x1⟩, h2, e, h4, rfl⟩ := h
-    exact sbb_sim hg.1 hg.2 h1 h2 h4 hr hx
+    simp only [Bool.not_eq_true', Bool.not_eq_false] at hg
+    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    obtain ⟨l, h1, ⟨c1, x1⟩, h2, e, h4, h⟩ := h
+    split at h
+    · rename_i hw
+      split at h
+      · cases h
+      · rename_i hz
+        cases h; exact sbbNarrow_sim hg (by simpa using hw) (by simpa using hz) h1 h2 h4 hr hx
+    · rename_i hw
+      cases h; exact sbb_sim hg (by simpa using hw) h1 h2 h4 hr hx
   · split at h
     · split at h
       · rename_i hg
@@ -149,7 +172,7 @@ theorem trOp_sim {w : Width} (op : XOp w) {f live : Live} {c} (h : trOp lab f li
       · cases h
     · rename_i hc
       split at h
-      · cases h
+      · rename_i hw; exact incNarrow_sim (by simpa using hw) (by simpa using hc) h hr hx
       · rename_i hw; exact inc_sim (by simpa using hw) (by simpa using hc) h hr hx
   · split at h
     · split at h
@@ -160,10 +183,10 @@ theorem trOp_sim {w : Width} (op : XOp w) {f live : Live} {c} (h : trOp lab f li
       · cases h
     · rename_i hc
       split at h
-      · cases h
+      · rename_i hw; exact decNarrow_sim (by simpa using hw) (by simpa using hc) h hr hx
       · rename_i hw; exact dec_sim (by simpa using hw) (by simpa using hc) h hr hx
   · split at h
-    · cases h
+    · rename_i hw; exact negNarrow_sim (by simpa using hw) h hr hx
     · rename_i hw; exact neg_sim (by simpa using hw) h hr hx
   · split at h
     · exact shift_sim .shl h hr hx
@@ -196,17 +219,17 @@ theorem trOp_sim {w : Width} (op : XOp w) {f live : Live} {c} (h : trOp lab f li
         cases h; exact imul_narrow_sim h0 hg.1 hg.2 (by simpa using hw) h1 h2 hr hx
     · cases h
   · split at h
-    · cases h
-    rename_i hg
-    simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at hg
-    split at h
     · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
       obtain ⟨l, h1, rfl⟩ := h
-      exact mul_sim hg.1 hg.2 h1 hr hx
+      exact mul_sim h1 hr hx
     · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
       obtain ⟨l, h1, rfl⟩ := h
-      exact mul32_sim hg.1 hg.2 h1 hr hx
-    · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+      exact mul32_sim h1 hr hx
+    · split at h
+      · cases h
+      rename_i hg
+      simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at hg
+      simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
       obtain ⟨l, h1, rfl⟩ := h
       exact mulb_sim hg.1 hg.2 h1 hr hx
     · cases h
@@ -220,15 +243,27 @@ theorem trOp_sim {w : Width} (op : XOp w) {f live : Live} {c} (h : trOp lab f li
   · split at h
     · cases h
     rename_i hl
-    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
-    obtain ⟨⟨c1, b⟩, h1, k, h2, rfl⟩ := h
-    exact div_sim (Decidable.not_not.mp hl) h1 h2 hr hx
+    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    obtain ⟨⟨c1, b⟩, h1, h⟩ := h
+    split at h
+    · rename_i hw
+      cases h
+      exact sdiv_sim (by simpa using hw) (Decidable.not_not.mp hl) h1 hr hx
+    · simp only [Option.bind_eq_some_iff, Option.some.injEq] at h
+      obtain ⟨k, h2, rfl⟩ := h
+      exact div_sim (Decidable.not_not.mp hl) h1 h2 hr hx
   · split at h
     · cases h
     rename_i hl
-    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
-    obtain ⟨⟨c1, b⟩, h1, k, h2, rfl⟩ := h
-    exact idiv_sim (Decidable.not_not.mp hl) h1 h2 hr hx
+    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    obtain ⟨⟨c1, b⟩, h1, h⟩ := h
+    split at h
+    · rename_i hw
+      cases h
+      exact sidiv_sim (by simpa using hw) (Decidable.not_not.mp hl) h1 hr hx
+    · simp only [Option.bind_eq_some_iff, Option.some.injEq] at h
+      obtain ⟨k, h2, rfl⟩ := h
+      exact idiv_sim (Decidable.not_not.mp hl) h1 h2 hr hx
   · split at h
     · cases h
     rename_i hg

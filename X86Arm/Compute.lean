@@ -42,7 +42,7 @@ theorem fetch_base {t : XReg} {w : Width} {o : RegOrMem w} {l : Loc} (h : fetch 
   unfold fetch at h
   split at h
   · cases h; exact .inr ⟨_, rfl⟩
-  · cases h
+  · cases h; exact .inl rfl
   · split at h
     · cases h; exact .inl rfl
     · cases h

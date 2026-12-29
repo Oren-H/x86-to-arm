@@ -22,6 +22,14 @@
   dividend and of the divisor, the unsigned division bit by bit, then the signs.
 - **Products of twice the width** (`WideMul.lean`). 64 bits: one instruction for each half. 32 and 8 bits: one product of
   the extended operands holds both halves.
+  Of `mul`, `cf` and `of` say that the upper half is not 0; if they are live, `mulFlags` subtracts from 0 a number that is
+  the smallest one with a sign, or 0. Only the first has a borrow and an overflow.
+- **`ah` to `dh`** (`Fetch.lean`) are read by a shift and written by a `bfm` into bits 8 to 15.
+- **Division of 8 and 16 bits** (`SmallDiv.lean`) is a 32-bit one. x86-64 faults if the quotient does not fit, so nothing
+  has to be shown for that case.
+- **Carries of 8 and 16 bits** (`NarrowCarry.lean`). The operands go to the top of a 32-bit register, where carry, sign and
+  overflow are those of the narrow operation. `adc` is an `sbb` of the complement. After a borrow from below, the bits
+  under the result are ones, so the zero flag is wrong and must not be live.
 - **Shifts of 8 and 16 bits** (`Narrow.lean`) are 32-bit shifts of the operand, extended with its sign for `sar`, else
   with zeros.
 - **`rep movs` and `rep stos`** (`Strings.lean`, `Loop.lean`) are one instruction on x86-64 and a loop here: a block with a
@@ -37,17 +45,18 @@
 ## What is proved
 
 Lean checks these with the axioms `propext`, `Quot.sound` and `Classical.choice`, without `sorry`; the build prints the
-axioms of `cltd_exact` and `cqto_exact` and of the last three.
+axioms of the three `..._exact` and of the last four.
 
 | Theorem | File | Says |
 |---|---|---|
 | `M.sound` | `MicroSound.lean` | what each emitted instruction does, from Kraken's AArch64 semantics |
 | `trOp_sim` | `Op.lean` | the code for each x86-64 operation other than jumps, calls and returns does what the operation does |
-| `cltd_exact`, `cqto_exact` | `SignedDiv.lean` | the instructions that `Main.lean` puts for `cltd` and `cqto` set `edx` or `rdx` to the sign and change nothing else |
+| `cwtd_exact`, `cltd_exact`, `cqto_exact` | `SmallDiv.lean`, `SignedDiv.lean` | the instructions that `Main.lean` puts for `cwtd`, `cltd` and `cqto` set `dx`, `edx` or `rdx` to the sign and change nothing else |
 | `data_place` | `Indirect.lean` | where the data of the AArch64 program is in memory, that of the x86-64 program is as well, in both placements |
 | `translate_sound` | `Program.lean` | the main theorem, about runs of whole programs |
 | `translate_returns` | `Program.lean` | the same for a call that returns |
 | `translateProgram_returns` | `WholeProgram.lean` | the same for what the command line runs, at every entry |
+| `translateProgram_returns_lib` | `Library.lean` | the same for a program that calls a library, if the library fulfils `Lib.Implemented` |
 
 **`translateProgram_returns`, in words.** Let `translateProgram` turn `p` into `q`, and let `q` lie anywhere in memory,
 with four bytes for each instruction. Then there are two placements of `p` in memory such that: if the x86-64 program,
@@ -60,7 +69,18 @@ of `p` is there too, for both placements.
 The definitions to read: `Rel` (`Fetch.lean`), the same registers and memory on both sides, and x86-64's direction flag
 clear, which its calling convention asks of every caller; `stepX` and `stepA`
 (`Run.lean`), one step with every access checked; `DataX` and `DataA`
-(`Indirect.lean`), the data of a program is in memory; `Four` and `Inside` (`Layout.lean`).
+(`Indirect.lean`), the data of a program is in memory; `Four` and `Inside` (`Layout.lean`). The return address has to lie
+outside the program, `¬ Inside q ra`. `Inside` means the bytes of its instructions and data, not the room that an
+`.align` leaves: the linker puts other code there, between `.text` and `.rodata`, such as the caller.
+
+**`translateProgram_returns_lib`, in words.** The program may also call functions at addresses outside of it. `Lib` says
+what the x86-64 library does there: what a function needs, and which registers, memory and *world* it may leave. The
+world is anything outside registers and memory, such as what has been printed. **`Lib.Implemented` is the assumption**: from
+a state with the same registers and memory, the AArch64 library with its adapters ends as the x86-64 library may end, goes
+on at the same address, and leaves the same world. Then the whole program does as well. This is not proved of any library.
+What it asks of the real one: a function gives the same results on both machines, up to what C leaves open; it keeps the
+registers that x86-64 wants kept; its own memory counts as memory of both programs. For `qsort` and `bsearch`, which
+call back into the program, the assumption includes those calls.
 
 **Why two placements?** An x86-64 program can compute with addresses, and jump to any address by a `ret`. At a place
 where a flag is live, the AArch64 code may only be entered by the jumps that `translate` has seen. So such a place gets
@@ -89,8 +109,8 @@ The theorem is about `q`, a list of directives. These steps are outside it:
    to keep this order, as it does by default. Instructions go through Kraken's parser. Alignments inside the code are left
    out, as they only move it, and so are symbol types and sizes. `cltq`, `cwtl` and `cbtw` are read as `movslq %eax, %rax`,
    `movswl %ax, %eax` and `movsbw %al, %ax`. Kraken does
-   not have `cltd` and `cqto`; they are read as three and six instructions that change no flag (`cltd_exact`,
-   `cqto_exact`). Its parser has no `*` before the target of an indirect jump or call: `Main.lean` takes it away, only
+   not have `cwtd`, `cltd` and `cqto`; they are read as two, three and six instructions that change no flag (`cwtd_exact`,
+   `cltd_exact`, `cqto_exact`). Its parser has no `*` before the target of an indirect jump or call: `Main.lean` takes it away, only
    before a register or a memory operand with one, and also a `notrack`. gcc's `8+t(%rip)` is read as `t+8(%rip)`, the
    only order that the parser knows. `leave` is read as `movq %rbp, %rsp` and `popq %rbp`. `rep bsf` is read as `tzcnt`,
    which has the same bytes: a processor without BMI1 does a `bsf` there, which differs for a source of 0 and in the flags,
@@ -104,20 +124,34 @@ The theorem is about `q`, a list of directives. These steps are outside it:
 2. **Printing** `q` as text, mostly with Kraken's printer.
 3. **The assembler, the linker and the loader.** The code has to be smaller than 128 MB, the reach of a branch. For a branch that does
    not reach, the linker would put in code of its own.
-4. **The caller**, `runtime/x86_call.s`: written by hand.
+4. **The caller**, `runtime/x86_call.s`: written by hand. For a `main`, which gets the name `x86.main`, also
+   `runtime/x86_start.c`, with a `main` of its own that makes a stack and calls that one.
+5. **The C library.** `call strlen` is read as a call of `x86.strlen`, and `x86arm` prints an adapter with this name in
+   front of the code. It takes the address of the ARM `strlen` from the GOT and jumps to `x86_library`
+   (`runtime/x86_library.s`), which puts the arguments where ARM has them, calls, and restores the registers. Functions
+   with `...` go to the version with a `va_list` (`vprintf`), as the two machines pass those arguments differently, and a
+   `va_list` of x86-64 is rewritten as one of ARM. `runtime/x86_library.c` has `qsort` and `bsearch`, whose comparison is
+   translated code, and `open`, four of whose flags have other numbers. That a function on the list of `CLibrary.lean` means
+   the same on both machines is a judgement made by hand. A name that is neither defined nor on the list is an error.
+   `movq x@GOTPCREL(%rip), r` is read as `leaq x(%rip), r`, and a call or jump through it as a direct one.
 
 ## What is taken for granted
 
 1. **The machines**: that a processor does what Kraken's semantics says. It covers one thread and memory that nobody else
    writes.
 2. **Lean's kernel** and the three axioms.
-3. For a program made with `x86arm`: the four steps above.
+3. For a program made with `x86arm`: the steps above, and `Lib.Implemented` if it calls the C library.
 
 ## What is tested
 
-`tests/run.py` runs about 190 functions on both machines (AArch64 under qemu) and compares 469 thousand answers. Changed
-instructions put into the translation by hand were noticed nearly always; those that were not and that somebody looked at
-made no difference to a result.
+`tests/run.py` runs about 300 functions on both machines (AArch64 under qemu) and compares 670 thousand answers, and the
+output of three programs that use the C library. Changed instructions put into the translation by hand were noticed nearly
+always; those that were not and that somebody looked at made no difference to a result. The same with each single
+instruction of `runtime/x86_library.s` left out: six of 58 were not noticed, a frame pointer, a sixth argument, which no
+function on the list has, and what a `va_list` says about floating point, which translated programs do not have.
+
+zlib 1.3.1, compiled with `-O0`, `-O2`, `-O3` and `-Os`, gives the same output on both machines for eight combinations of
+level and strategy. It is not in `tests/`.
 Of Doppio's checker, 626 thousand directives, `x86arm` makes the same instructions and data as the earlier program that
 the port was built with, whose output ran on the 238 files of the Lean Kernel Arena with the same answers as the original.
 

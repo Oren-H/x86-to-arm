@@ -69,6 +69,31 @@ theorem movsbw_sim {r : Reg64} {x : RegOrMem .W8} {f live : Live} {l : Loc} (hl 
       grind) (k4 ▸ hr.fl.sub hl :)
   exact ⟨_, a2, k1.append (steps_exec rfl i1), i2, movsx_next hs s⟩
 
+theorem movzbw_sim {r : Reg64} {x : RegOrMem .W8} {f live : Live} {l : Loc} (hl : live.sub f = true)
+    (h1 : fetch lab TS x = some l) {s : XData} {a : AState} (hr : Rel f s a)
+    (hx : XRuns A lab Rd Wr (w := .W16) (.movzx (.reg (.low r .W16)) x) s) :
+    Sim A lab Rd Wr live (w := .W16) (.movzx (.reg (.low r .W16)) x)
+      (l.code ++ [.uxt TD (.reg l.reg) false, .bfi (gpr r) (.reg TD) true]) s a := by
+  have hs := fetch_ok h1
+  obtain ⟨L, hL, Ex, post, p, nx, jmp, hx⟩ := hx
+  simp only [Operation.interp, allP_rm hL hs] at hx
+  obtain ⟨a1, k1, k2, k3, k4, k5, _⟩ := fetch_steps (Wr := Wr) h1 (by decide) hr hx.1 (by simp)
+  have hk : Keep (resReg (.reg (.low r .W16) : RegOrMem .W16) :: scr) a
+      ((M.uxt TD (.reg l.reg) false).exec A a1) := (k3.mono (by simp)).trans (Keep.set _ _ _ (by simp))
+  obtain ⟨a2, i1, i2⟩ := writeBack_steps (A := A) (Rd := Rd) (Wr := Wr) (live := live)
+    (d := (.reg (.low r .W16) : RegOrMem .W16)) (m := none) (e := [.bfi (gpr r) (.reg TD) true]) rfl (mid_of hr hk)
+    (fun _ h => by cases h) trivial (v := (rmVal A s x).zeroExtend 16) (by
+      show (((M.uxt TD (.reg l.reg) false).exec A a1).reg TD).setWidth 16 = _
+      rw [← k2]
+      refine (congrArg _ (set_same ..)).trans ?_
+      show (a1.reg l.reg &&& 0xff#64).setWidth 16 = ((a1.reg l.reg).setWidth 8).setWidth 16
+      generalize a1.reg l.reg = y
+      bits) (k4 ▸ hr.fl.sub hl :)
+  refine ⟨_, a2, k1.append (steps_exec rfl i1), i2, ?_⟩
+  intro L hL Rd Wr Ex post p next jmp h
+  simp only [Operation.interp, allP_rm hL hs] at h
+  exact h.2
+
 /-! ## Shifts -/
 
 /-- The operand of a shift, extended to 32 bits. -/

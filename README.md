@@ -16,11 +16,14 @@ have to prove the program again, and you do not have to trust the translator.
 |---|---|
 | The translation, `translate` | works, for the instructions listed below; it refuses everything else |
 | Its proof, `translate_sound` and `translateProgram_returns` | **proved** for every program that it accepts, checked by Lean, with the usual three axioms and no `sorry` |
+| Programs that call the C library, `translateProgram_returns_lib` | **proved under an assumption**: that the ARM library behind its adapters does what the x86-64 library does |
+| The adapters to 320 functions of the C library, `runtime/` and `X86Arm/CLibrary.lean` | written by hand and tested, **not proved** |
 | The command line, `x86arm` | works on GNU assembly with AT&T operands, also on what gcc writes with the options below. Reading and printing assembly text is tested, **not proved** |
 | Real ARM hardware | not tried; tested under `qemu-aarch64` |
 
 The largest program it has translated is the checker of [Doppio](https://github.com/leanprover/doppio), 449 files with
-626 thousand directives, in about a minute.
+626 thousand directives, in about a minute. The compression library zlib 1.3.1, compiled by gcc with `-O0`, `-O2`, `-O3` or
+`-Os`, runs under qemu with the same output as on x86-64.
 
 ## What is proved
 
@@ -35,7 +38,10 @@ The exact statement has one twist, two placements of the x86-64 program in memor
 
 - the semantics of both instruction sets in [Kraken](https://github.com/AeneasVerif/kraken), and Lean's kernel;
 - `Main.lean`, which reads and prints assembly text, and the assembler and linker after it;
-- `runtime/x86_call.s`, if you call the translated functions through it.
+- `runtime/x86_call.s`, if you call the translated functions through it;
+- for a program that calls the C library: that library, on both machines, `X86Arm/CLibrary.lean` and the rest of
+  `runtime/`. The theorem for such programs, `translateProgram_returns_lib` in
+  [`X86Arm/Library.lean`](X86Arm/Library.lean), takes as an assumption that each function does the same on both machines.
 
 The proof covers one thread, and memory that nobody else writes.
 
@@ -65,6 +71,30 @@ aarch64-linux-gnu-gcc -static main.c gcd-arm.s runtime/x86_call.s -o gcd
 qemu-aarch64 ./gcd        # 12
 ```
 
+**A whole program.** If a file has a `main`, link the translation with everything in `runtime/`:
+
+```bash
+cat > sort.c <<'END'
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+static int compare(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
+int main(int argc, char **argv) {
+  qsort(argv + 1, argc - 1, sizeof *argv, compare);
+  for (int i = 1; i < argc; i++) printf("%d %s\n", i, argv[i]);
+}
+END
+
+gcc -S -O2 -fpie -mgeneral-regs-only -fcf-protection=none -fno-asynchronous-unwind-tables -fno-stack-protector \
+    sort.c -o sort.s
+./x86arm sort.s -o sort-arm.s
+aarch64-linux-gnu-gcc -static sort-arm.s runtime/*.[cs] -o sort
+qemu-aarch64 ./sort pear apple fig        # 1 apple, 2 fig, 3 pear
+```
+
+Also `-static-pie` and `-no-pie` work. Without any of them the linker refuses a program that uses a variable of the
+library, such as `stdout`. `main` gets a stack of 8 MB.
+
 **Calling translated code.** It keeps x86-64's calling convention, on ARM registers: `rax`, `rcx`, `rdx`, `rbx`, `rsp`,
 `rbp`, `rsi`, `rdi`, `r8` to `r15` are `x0` to `x15`, in this order, and the return address lies on the stack at `x4`. So
 ARM code cannot call it directly. `x86_call` does the change, with a stack of its own for the translated code.
@@ -72,45 +102,52 @@ ARM code cannot call it directly. `x86_call` does the change, with a stack of it
 ## What it translates
 
 - `mov`, `movzx`, `movsx` (also as `movslq`, `movswl` and so on), `cltq`, `cwtl`, `cbtw`, `lea`, `push`, `pop`, `xchg`,
-  `bswap`, `setcc`, `cmovcc`
-- `add`, `sub`, `adc`, `sbb`, `inc`, `dec`, `neg`, `not`, `and`, `or`, `xor`, `cmp`, `test`, `shl`, `shr`, `sar`
+  `bswap`, `setcc`, `cmovcc`, also with the registers `ah` to `dh`
+- `add`, `sub`, `adc`, `sbb`, `inc`, `dec`, `neg`, `not`, `and`, `or`, `xor`, `cmp`, `test`, `shl`, `shr`, `sar`; after an
+  `adc` or `sbb` of 8 or 16 bits the zero flag must not be used
 - `rol`, `ror`, where the carry and overflow flags are not used afterwards, and `rorx`
-- `imul` with one, two or three operands and `mul`, where the carry and overflow flags are not used afterwards (of 16
-  bits only `imul` with two or three operands)
+- `mul`, also with the test for an overflow that follows it in `calloc` and the like (`jo`; not for 8 bits); `imul` with
+  one, two or three operands, where the carry and overflow flags are not used afterwards. Of 16 bits only `imul` with
+  two or three operands
 - `bsr`, `bsf`, `tzcnt` (also as `rep bsf`); `bt`, `bts`, `btr` and `btc` of a register, where the only flag used
   afterwards is the carry of `bt`
 - `movs` and `stos`, once or with `rep`, going up; `cld`
-- 32- and 64-bit `div` and `idiv` (the 64-bit ones become about 450 instructions, as ARM cannot divide 128 bits by 64),
-  `cltd`, `cqto`
+- `div` and `idiv` (the 64-bit ones become about 450 instructions, as ARM cannot divide 128 bits by 64), `cwtd`, `cltd`,
+  `cqto`
 - `jmp` and `jcc` to a label, `call` of a label, `jmp` and `call` through a register or memory (`jmp *%rax`,
   `call *8(%rdi)`), `ret`, `leave`
 - operands in memory through registers, or at a label with or without an offset (`t(%rip)`, `t+8(%rip)`)
 - numbers, strings, addresses of labels (`.quad f`, `.quad t+8`) and differences of two labels (`.long .L4-.L2`, 4 or 8
   bytes) in `.rodata` and `.data`, zeros in `.bss` and by `.comm`. So static data works, arrays of strings and of
   functions, and the jump tables that gcc makes for a `switch`
+- calls of the C library: the functions listed in [`X86Arm/CLibrary.lean`](X86Arm/CLibrary.lean), among them those for
+  strings, memory, files, `printf` and `scanf` with all their relatives, `qsort` and `bsearch`; and the variables
+  `stdin`, `stdout`, `stderr`, `environ`, `optarg` and a few more
 
 Many of these only in some widths, or only where certain flags are not used afterwards. `trOp` and `trDir` in
 [`X86Arm/Translate.lean`](X86Arm/Translate.lean) are the exact list.
 
-Not translated: SSE and AVX, absolute addresses in instructions (use `%rip`), the parity flag, the registers
-`ah` to `dh`, division of 8 and 16 bits, rotations through the carry (`rcl`, `rcr`), atomic instructions, system calls.
-Gaps that code from gcc runs into: SSE, for floating point; `divb` and `idivw` (some divisions of `char` and `short`); `ah`
-(some divisions of a `signed char` by a constant, and `__builtin_parity`); `lock` (atomic variables); and debug
-information (`-g`). A program that contains something that is not translated is refused as a whole, with the file and the
-line.
+Not translated: SSE and AVX, absolute addresses in instructions (use `%rip`), the parity flag, rotations through the
+carry (`rcl`, `rcr`), atomic instructions, system calls. Gaps that code from gcc runs into: SSE, for floating point; the
+parity flag (`__builtin_parity`); `lock` (atomic variables); and debug information (`-g`). Of the C library: everything
+with `float` or `double`, `stat`, `setjmp`, `fcntl`, `ioctl`, wide characters, whose data or numbers differ on ARM, and
+what takes a function other than `qsort` and `bsearch` (`signal`, `atexit`, threads). A program that contains something
+that is not translated is refused as a whole, with the file and the line.
 
-All functions that are called have to be in the files given. A label without `.globl` belongs to its file, as for the GNU
+All functions that are called have to be in the files given or in that list. A program cannot define a `.globl` with a name
+from the list. A label without `.globl` belongs to its file, as for the GNU
 tools: where files share a name, such as gcc's `.L4`, `x86arm` gives each of these labels a new one (`.L4.2`). Two
 `.globl` of one name are an error, and so is a name that could mean the labels of several other files.
 
 ## Tests
 
 ```bash
-python3 tests/run.py      # 20 seconds
+python3 tests/run.py      # 30 seconds
 ```
 
-calls about 190 functions, compiled and hand-written, 469 thousand times, on x86-64 and translated under qemu, and compares the
-answers. It also checks that the programs in `tests/refused/` are refused. The x86-64 machine needs BMI1 and BMI2, for `tzcnt` and `rorx`.
+calls about 300 functions, compiled and hand-written, on x86-64 and translated under qemu, and compares their 670 thousand
+answers. It does the same with the output of three whole programs that use the C library, and links a call of every
+function in the list. It also checks that the programs in `tests/refused/` are refused. The x86-64 machine needs BMI1 and BMI2, for `tzcnt` and `rorx`.
 
 ## What is where
 
@@ -119,7 +156,9 @@ answers. It also checks that the programs in `tests/refused/` are refused. The x
 | `X86Arm/Translate.lean` | the translator |
 | `X86Arm/Program.lean`, `X86Arm/WholeProgram.lean` | the main theorems; the other files in `X86Arm/` lead up to them |
 | `Main.lean`, `x86arm` | the command line |
-| `runtime/x86_call.s` | calls a translated function from ARM code |
+| `X86Arm/Library.lean` | the theorem about programs that call a library |
+| `X86Arm/CLibrary.lean`, `runtime/x86_library.s`, `runtime/x86_library.c` | the functions of the C library, and the way to them |
+| `runtime/x86_call.s`, `runtime/x86_start.c` | call a translated function from ARM code, and start a translated `main` |
 | [`PROOF.md`](PROOF.md) | how the translation and the proof work |
 
 ## Where this could go

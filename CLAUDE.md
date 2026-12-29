@@ -12,18 +12,20 @@ It was written for the ARM port of Doppio. That port, with its own copy of the t
 |---|---|
 | `README.md` | status, what is translated and what is not, an example, ideas for the next steps |
 | `PROOF.md` | how the translation works, the theorems, what is outside them |
-| `X86Arm/Translate.lean` | the translator itself, about 700 lines |
+| `X86Arm/Translate.lean` | the translator itself, about 770 lines |
 
 ## Structure
 
 - `X86Arm/`, in the order of the imports: `Bits`, `Micro` (the emitted instructions), `Access`, `MicroSound` (what they
-  do), `Translate`, `XVal`, `Fetch`, `Flags`, `Compute`, `Ops`, `Ops2`, `Moves`, `MulDiv`, `SignedDiv`, `WideMul`, `Narrow`, `Rotate`,
-  `BitOps`, `Strings` (one kind of operation after the other), `Op` (`trOp_sim`), `Run`, `Layout`, `Place`, `Control`, `Indirect` (jumps and calls
+  do), `Translate`, `XVal`, `Fetch`, `Flags`, `Compute`, `Ops`, `Ops2`, `Moves`, `MulDiv`, `SignedDiv`, `WideMul`, `Narrow`,
+  `NarrowCarry`, `SmallDiv`, `Rotate`, `BitOps`, `Strings` (one kind of operation after the other), `Op` (`trOp_sim`), `Run`, `Layout`, `Place`, `Control`, `Indirect` (jumps and calls
   through registers and memory, and the data), `Loop` (`rep`), `Program` (`translate_sound`, the main theorem),
-  `WholeProgram` (`translateProgram_returns`, about what the command line runs).
+  `WholeProgram` (`translateProgram_returns`, about what the command line runs), `Library`
+  (`translateProgram_returns_lib`, about programs that call a library).
 - **Checked, so not trusted**: `X86Arm/Annotate.lean`, which finds the live flags. `translate` refuses a wrong annotation.
-- **Trusted, though no theorem speaks of it**: `Main.lean` (reads and prints assembly text) and `runtime/x86_call.s`. A bug
-  there gives a wrong program with a right proof. Keep them small, and test changes.
+- **Trusted, though no theorem speaks of it**: `Main.lean` (reads and prints assembly text), `X86Arm/CLibrary.lean` (the
+  functions of the C library that may be called, and their adapters) and all of `runtime/`. A bug there gives a wrong
+  program with a right proof. Keep them small, and test changes.
 - `x86arm`: the script that builds and runs the program.
 
 ## Rules
@@ -38,7 +40,12 @@ It was written for the ARM port of Doppio. That port, with its own copy of the t
   `Micro.lean` and `MicroSound.lean`; a test in a `.s` file of `tests/` and in `tests/driver.c` that uses its result and its flags; and
   the list in `README.md`. If it was an example in `tests/refused/`, take that out. A folder
   there is one program of several files.
-- Never call something verified unless Lean has checked the theorem.
+- A new function of the C library goes into a list of `X86Arm/CLibrary.lean`, and only if every argument, result, flag
+  number and structure is the same on x86-64 and AArch64 Linux. If one is not, or if it takes a function, it needs code of
+  its own in `runtime/x86_library.c`. Add a call of it to `tests/programs/`. When in doubt leave it out: then `x86arm`
+  refuses the program.
+- Never call something verified unless Lean has checked the theorem. A program that calls the C library is right *under the
+  assumption* `Lib.Implemented`: always say so.
 - Keep the status table of `README.md` up to date.
 
 ## Commands
@@ -46,7 +53,8 @@ It was written for the ARM port of Doppio. That port, with its own copy of the t
 ```bash
 lake build                        # the translator, its proof, the program; two minutes from nothing
 ./x86arm FILE.s ... [-o OUT.s]    # translate
-python3 tests/run.py              # the tests, 20 seconds; --compile makes the .s files of the C files anew
+python3 tests/run.py              # the tests, 30 seconds; --compile makes the .s files of the C files anew
+python3 tests/small.py            # makes tests/small.s
 ```
 
 Setup: `elan` (it installs the Lean of `lean-toolchain`), and

@@ -19,6 +19,29 @@ variable {A : String → Int64} {lab : String → Bool} {Rd Wr : Nat → Prop}
 
 /-- An instruction that puts `lo` into `rax` and `hi` into `rdx`, sets `cf` and `of` to `c` and leaves the other flags
 open. -/
+theorem wide_simF {w : Width} {op : XOp w} {x : RegOrMem w} {f live : Live} {l : Loc} {k F : List M} {lo hi : BitVec 64}
+    {c : Bool} (hF : ∀ b : AState, b.reg (gpr .rdx) = hi →
+      ∃ b', Steps A Rd Wr F b b' ∧ Keep [T1] b b' ∧ FRel live (openSt b'.fl c c) b'.fl) (h1 : fetch lab TS x = some l) {s : XData} {a : AState}
+    (hr : Rel f s a) (hx : XRuns A lab Rd Wr op s)
+    (next : ∀ [L : Labels], Agree A lab L → ∀ (Rd Wr : Nat → Prop) (Ex : Std.Rco Int64 → Prop)
+      (post : Kraken.X64.MachineState → Prop) (p : Std.Rco Int64) (next : XData → Effects) (jmp : Int64 → XData → Effects),
+      AllP Rd Wr Ex post (Operation.interp op p s next jmp) → RmRd A Rd s x ∧
+        ∀ y, AllP Rd Wr Ex post (next { s with
+          regs := (s.regs.set64 .rax lo).set64 .rdx hi, status := openSt y c c }))
+    (code : ∀ a1 : AState, (∀ q, (a1.reg (gpr q)).setWidth w.bits = s.regs.get (.low q w)) → Base TS l.reg →
+      (a1.reg l.reg).setWidth w.bits = rmVal A s x →
+      ∃ b, Steps A Rd Wr k a1 b ∧ Keep (gpr .rax :: gpr .rdx :: scr) a1 b ∧ b.reg (gpr .rax) = lo ∧ b.reg (gpr .rdx) = hi) :
+    Sim A lab Rd Wr live op (l.code ++ (k ++ F)) s a := by
+  obtain ⟨L, hL, Ex, post, p, nx, jmp, hx⟩ := hx
+  obtain ⟨q1, _⟩ := next hL _ _ _ _ _ _ _ hx
+  obtain ⟨a1, k1, k2, k3, k4, k5, _⟩ := fetch_steps (Wr := Wr) h1 (by decide) hr q1 (by simp)
+  have hr1 := hr.keep (k3.mono (by simp)) k4
+  obtain ⟨b, i1, i2, i3, i4⟩ := code a1 (fun q => hr1.get q w) k5 k2
+  obtain ⟨b', j1, j2, j3⟩ := hF b i4
+  exact ⟨_, b', k1.append (i1.append j1), reg_rel2 hr (r := .rax) (q := .rdx) (by decide)
+    (((k3.mono (by simp)).trans i2).trans (j2.mono (by simp))) ((j2.reg _ (by simp [gpr])).trans i3)
+    ((j2.reg _ (by simp [gpr])).trans i4) j3, fun hL Rd Wr Ex post p nx jmp h => (next hL _ _ _ _ _ _ _ h).2 _⟩
+
 theorem wide_sim {w : Width} {op : XOp w} {x : RegOrMem w} {f live : Live} {l : Loc} {k : List M} {lo hi : BitVec 64}
     {c : Bool} (hc : live.cf = false) (ho : live.of = false) (h1 : fetch lab TS x = some l) {s : XData} {a : AState}
     (hr : Rel f s a) (hx : XRuns A lab Rd Wr op s)
@@ -31,13 +54,8 @@ theorem wide_sim {w : Width} {op : XOp w} {x : RegOrMem w} {f live : Live} {l : 
       (a1.reg l.reg).setWidth w.bits = rmVal A s x →
       ∃ b, Steps A Rd Wr k a1 b ∧ Keep (gpr .rax :: gpr .rdx :: scr) a1 b ∧ b.reg (gpr .rax) = lo ∧ b.reg (gpr .rdx) = hi) :
     Sim A lab Rd Wr live op (l.code ++ k) s a := by
-  obtain ⟨L, hL, Ex, post, p, nx, jmp, hx⟩ := hx
-  obtain ⟨q1, _⟩ := next hL _ _ _ _ _ _ _ hx
-  obtain ⟨a1, k1, k2, k3, k4, k5, _⟩ := fetch_steps (Wr := Wr) h1 (by decide) hr q1 (by simp)
-  have hr1 := hr.keep (k3.mono (by simp)) k4
-  obtain ⟨b, i1, i2, i3, i4⟩ := code a1 (fun q => hr1.get q w) k5 k2
-  exact ⟨_, b, k1.append i1, reg_rel2 hr (r := .rax) (q := .rdx) (by decide) ((k3.mono (by simp)).trans i2) i3 i4
-    (frel_open hc ho b.fl c c), fun hL Rd Wr Ex post p nx jmp h => (next hL _ _ _ _ _ _ _ h).2 _⟩
+  have := wide_simF (F := []) (fun b _ => ⟨b, rfl, Keep.refl .., frel_open hc ho b.fl c c⟩) h1 hr hx next code
+  rwa [List.append_nil] at this
 
 /-! ## The code -/
 
@@ -250,17 +268,28 @@ theorem imul1_sim {w : Width} {x : RegOrMem w} {f live : Live} {l : Loc} {k} (hc
 
 /-! ## `mul` -/
 
-theorem mul32_sim {x : RegOrMem .W32} {f live : Live} {l : Loc} (hc : live.cf = false) (ho : live.of = false)
+theorem mul32_sim {x : RegOrMem .W32} {f live : Live} {l : Loc}
     (h1 : fetch lab TS x = some l) {s : XData} {a : AState} (hr : Rel f s a) (hx : XRuns A lab Rd Wr (.mul x) s) :
     Sim A lab Rd Wr live (.mul x) (l.code ++ [.alu .orr .W32 TS .XZR (.reg l.reg),
         .alu .orr .W32 TD .XZR (.reg (gpr .rax)), .alu .mul .W64 TD (.reg TD) (.reg TS),
-        .lsri .W64 (gpr .rdx) (.reg TD) 32, .alu .orr .W32 (gpr .rax) .XZR (.reg TD)]) s a := by
+        .lsri .W64 (gpr .rdx) (.reg TD) 32, .alu .orr .W32 (gpr .rax) .XZR (.reg TD)] ++ mulFlags live) s a := by
   have hs := fetch_ok h1
   let u : BitVec 32 := s.regs.get (.low .rax .W32)
   let v : BitVec 32 := rmVal A s x
   let c := (u * v).unsigned != u.unsigned * v.unsigned
-  refine wide_sim (c := c) (lo := (u * v).setWidth 64)
-    (hi := (BitVec.ofInt 32 ((u.unsigned * v.unsigned) >>> 32)).setWidth 64) hc ho h1 hr hx ?_ ?_
+  rw [List.append_assoc]
+  refine wide_simF (c := c) (lo := (u * v).setWidth 64)
+    (hi := (BitVec.ofInt 32 ((u.unsigned * v.unsigned) >>> 32)).setWidth 64)
+    (fun b hb => mulFlags_steps live b ?_) h1 hr hx ?_ ?_
+  · rw [hb]
+    have h : u.unsigned * v.unsigned = ((u.toNat * v.toNat : Nat) : Int) := by simp [BitVec.unsigned]
+    show (_ != _) = _
+    rw [h, show ((u.toNat * v.toNat : Nat) : Int) >>> 32 = ((u.toNat * v.toNat) >>> 32 : Nat) from rfl,
+      BitVec.ofInt_natCast, Nat.shiftRight_eq_div_pow, Bool.eq_iff_iff]
+    have h1 : u.toNat * v.toNat < 2 ^ 64 := by have := Nat.mul_lt_mul'' u.isLt v.isLt; omega
+    simp only [BitVec.unsigned, BitVec.toNat_mul, bne_iff_ne, ne_eq, BitVec.toNat_eq, BitVec.toNat_ofNat, BitVec.toNat_setWidth,
+      show (0 : BitVec 64).toNat = 0 from rfl]
+    omega
   · intro L hL Rd Wr Ex post p next jmp h
     simp only [Operation.interp, allP_rm hL hs, allP_undef] at h
     exact ⟨h.1, fun y => h.2 y.n y.z false false⟩

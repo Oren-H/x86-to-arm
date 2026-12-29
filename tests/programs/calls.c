@@ -12,6 +12,20 @@
 #define NOT_INLINE __attribute__((noinline))
 typedef unsigned long u64;
 
+/* A sum over the registers that a function has to keep, after calls of the library that use many of the others. */
+u64 kept(const char *format);
+__asm__(".globl kept\nkept:\n"
+        "pushq %rbx\npushq %rbp\npushq %r12\npushq %r13\npushq %r14\npushq %r15\nsubq $8, %rsp\n"
+        "movq %rsp, %rbx\nmovl $3, %ebp\nmovl $50, %r12d\nmovl $700, %r13d\nmovl $11000, %r14d\nmovl $130000, %r15d\n"
+        "movl $5, %esi\nmovl $6, %edx\nxorl %eax, %eax\nmovq %rdi, 0(%rsp)\ncall printf@PLT\n"
+        "movq 0(%rsp), %rdi\nsubq $40, %rsp\nmovq $7, 0(%rsp)\nmovq $8, 8(%rsp)\n"   // vprintf with a va_list made by hand
+        "movl $0, 16(%rsp)\nmovl $176, 20(%rsp)\nmovq $0, 24(%rsp)\nmovq %rsp, 32(%rsp)\n"
+        "leaq 16(%rsp), %rsi\nsubq $8, %rsp\ncall vprintf@PLT\naddq $48, %rsp\n"
+        "movq 0(%rsp), %rdi\ncall strlen@PLT\n"
+        "subq %rsp, %rbx\naddq %rbx, %rax\nleaq (%rax,%rbp,8), %rax\naddq %r12, %rax\naddq %r13, %rax\n"
+        "addq %r14, %rax\naddq %r15, %rax\n"
+        "addq $8, %rsp\npopq %r15\npopq %r14\npopq %r13\npopq %r12\npopq %rbp\npopq %rbx\nret\n");
+
 NOT_INLINE static int at_end(const char *s) { return puts(s); }
 NOT_INLINE static size_t at_end_if(const char *s, int n) { if (n > 3) return strlen(s); return n; }
 
@@ -102,7 +116,9 @@ int main(int argc, char **argv) {
 
   opening("/nonexistent", O_RDONLY); opening("/", O_RDONLY | O_DIRECTORY); opening("/dev/null", O_RDONLY | O_DIRECTORY);
   opening("/dev/null", O_RDWR | O_CLOEXEC);
-  opening("/dev/fd", O_RDONLY | O_NOFOLLOW); opening("/dev/null", O_WRONLY | O_CREAT | O_EXCL);
+  opening("/dev/null", O_WRONLY | O_CREAT | O_EXCL);
+  symlink("/dev/null", "x86arm-link.tmp"); opening("x86arm-link.tmp", O_RDONLY | O_NOFOLLOW);
+  opening("x86arm-link.tmp", O_RDWR); unlink("x86arm-link.tmp"); opening("x86arm-link.tmp", O_RDONLY);
   char *end;
   errno = 0;
   long big_number = strtol("99999999999999999999 x", &end, 10);
@@ -112,6 +128,7 @@ int main(int argc, char **argv) {
   char s[80];
   strftime(s, sizeof s, "%Y-%m-%d %H:%M:%S", gmtime_r(&t, &tm));
   printf("%s %d\n", s, tm.tm_yday);
+  printf("%lu\n", kept("kept %d %d\n"));
   opterr = 0;
   char *args[] = {"x", "-a", "-b", "value", "rest", 0};
   for (int o; (o = getopt(5, args, "ab:")) != -1;) printf("-%c %s\n", o, o == 'b' ? optarg : "");

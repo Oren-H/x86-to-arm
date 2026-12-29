@@ -279,11 +279,24 @@ theorem get_low (rs : Kraken.X64.Reg64s) (r : Reg64) (w : Width) : rs.get (.low 
 theorem Rel.get {f} {s : XData} {a : AState} (h : Rel f s a) (r : Reg64) (w : Width) :
     (a.reg (gpr r)).setWidth w.bits = s.regs.get (.low r w) := by rw [h.reg, get_low]
 
+/-- `ah` to `dh`. -/
+theorem get_high (rs : Kraken.X64.Reg64s) {w : Width} {r : Reg w} (h : ∀ q, r ≠ .low q w) (x : BitVec 64)
+    (hx : x = rs.get64 r.base >>> 8) : x.setWidth w.bits = rs.get r := by
+  subst hx
+  cases r <;> first
+  | exact absurd rfl (h _)
+  | (simp only [Kraken.X64.Reg64s.get, Reg.base, Reg.offset]
+     apply BitVec.eq_of_getLsbD_eq
+     intro i hi
+     have hi' : i < 8 := hi
+     simp [BitVec.take, BitVec.drop, BitVec.getLsbD_extractLsb', hi]
+     omega)
+
 theorem fetch_ok {t : XReg} {w : Width} {o : RegOrMem w} {l : Loc} (h : fetch lab t o = some l) : RmOk lab o := by
   unfold fetch at h
   split at h
   · trivial
-  · cases h
+  · trivial
   · split at h
     · rename_i he; exact addrMem_ok he
     · cases h
@@ -301,7 +314,14 @@ theorem fetch_steps {t : XReg} {w : Width} {o : RegOrMem w} {l : Loc} (h : fetch
   · rename_i r
     cases h
     exact ⟨a, rfl, hr.get r _, Keep.refl _ _, rfl, .inr ⟨r, rfl⟩, fun x hx => by cases hx⟩
-  · cases h
+  · rename_i r hlow
+    cases h
+    refine ⟨_, ⟨_, rfl, rfl⟩, ?_, Keep.set _ _ _ (by simp), rfl, .inl rfl, fun x hx => by cases hx⟩
+    refine get_high s.regs (fun q e => hlow q e) _ ?_
+    refine (set_same ..).trans ?_
+    simp only [AState.gw, get_reg, hr.reg]
+    simp
+    rfl
   · rename_i m
     split at h
     · rename_i c b i he
@@ -396,6 +416,12 @@ theorem replaceLow16 (x : BitVec 64) (v : BitVec 16) :
   show ((x.extractLsb' 16 48) ++ v).setWidth 64 = _
   bits
 
+theorem replaceHigh (x : BitVec 64) (v : BitVec 8) :
+    x.replaceLow (BitVec.append v (x.setWidth 8)) = (x &&& ~~~(0xff#64 <<< 8)) ||| (v.setWidth 64 <<< 8) := by
+  show x.replaceLow (v ++ x.setWidth 8 : BitVec 16) = _
+  rw [replaceLow16]
+  bits
+
 /-- **The write to the destination.** -/
 theorem writeBack_steps {w : Width} {d : RegOrMem w} {m e} (h : writeBack d m = some e) {live} {s : XData} {a : AState}
     (hm : Mid s d a) (hd : MemAt A s d m a) (hw : RmWr A Wr s d) {v : w.type} (hv : Res w v (a.reg (resReg d)))
@@ -446,6 +472,29 @@ theorem writeBack_steps {w : Width} {d : RegOrMem w} {m e} (h : writeBack d m = 
       rw [hv]
       refine (xget_set ..).trans ?_
       simp
+  · rename_i r hlow
+    cases h
+    have h1 : resReg (.reg r : RegOrMem w) = TD := by
+      cases r <;> first | exact absurd rfl (hlow _) | rfl
+    have hr (q : Reg64) : a.reg (gpr q) = s.regs.get64 q := hm.reg q fun h => gpr_scr q (h ▸ by rw [h1]; simp)
+    rw [h1] at hv
+    refine ⟨_, ⟨_, rfl, rfl⟩, fun q => ?_, hm.mem, hf, hm.df⟩
+    cases r <;> first
+    | exact absurd rfl (hlow _)
+    | (have hv : (a.reg TD).setWidth 8 = v := hv
+       refine Eq.trans ?_ (xget_set ..).symm
+       rw [get_low]
+       refine Eq.trans ?_ (congrArg (fun z => if q = _ then z else s.regs.get64 q) (replaceHigh _ v).symm)
+       rw [← hv]
+       split
+       · subst q
+         refine (set_same ..).trans ?_
+         rw [hr, get_reg]
+         show _ ||| ((a.reg TD &&& 0xff#64) <<< 8) = _
+         have : a.reg TD &&& 0xff#64 = ((a.reg TD).setWidth 8).setWidth 64 := by bits
+         rw [this]
+       · rename_i hq
+         exact (set_other _ _ fun h => hq (gpr_inj.mp h)).trans (hr q))
   · rename_i x b i
     cases h
     obtain ⟨b', i', he, hx, hb⟩ := hd x rfl

@@ -22,6 +22,44 @@ theorem frel_open {live : Live} (h1 : live.cf = false) (h2 : live.of = false) (y
     FRel live (openSt y cf of) y :=
   ⟨fun h => by simp [h1] at h, fun _ => rfl, fun _ => rfl, fun h => by simp [h2] at h⟩
 
+/-- **`mulFlags` is right**: `c` says that the upper half is not 0. -/
+theorem mulFlags_steps (live : Live) (b : AState) {c : Bool} (hc : c = (b.reg (gpr .rdx) != 0)) :
+    ∃ b', Steps A Rd Wr (mulFlags live) b b' ∧ Keep [T1] b b' ∧ FRel live (openSt b'.fl c c) b'.fl := by
+  unfold mulFlags
+  split
+  · let b1 := (M.subs .W64 .XZR (.reg (gpr .rdx)) .XZR).exec A b
+    let b2 := (M.csetn T1 .EQ).exec A b1
+    let b3 := (M.lsli .W64 T1 (.reg T1) 63).exec A b2
+    let b4 := (M.subs .W64 .XZR .XZR (.reg T1)).exec A b3
+    have z : b1.fl.z = !c := by
+      show (Kraken.AArch64.StatusFlags.subs _ _ _).z = _
+      rw [arm_subs, hc]
+      simp [AState.gw, bne]
+    have h2 : b2.reg T1 = if c then 1 else 0 := by
+      refine (set_same ..).trans ?_
+      show (if b1.fl.z = true then _ else _) = _
+      rw [z]; cases c <;> rfl
+    have h3 : b3.reg T1 = if c then 0x8000000000000000#64 else 0 := by
+      refine (set_same ..).trans ?_
+      show ((b2.reg T1).setWidth 64 <<< 63).setWidth 64 = _
+      rw [h2]; cases c <;> decide
+    have h4 : b4.fl = subFl 0 (b3.reg T1) := by
+      refine Eq.trans ?_ (arm_subs 0 (b3.reg T1))
+      show Kraken.AArch64.StatusFlags.subs _ _ _ = _
+      simp only [AState.gw, get_reg, get_xzr]
+      rw [show (b3.reg T1).setWidth RegWidth.W64.bits = b3.reg T1 from BitVec.setWidth_eq _]
+      rfl
+    refine ⟨b4, steps_exec rfl (steps_exec rfl (steps_exec rfl (steps_one _ rfl))),
+      (((Keep.flags ..).trans (Keep.set _ _ _ (by simp))).trans (Keep.set _ _ _ (by simp))).trans (Keep.flags ..), ?_⟩
+    refine ⟨fun _ => ?_, fun _ => rfl, fun _ => rfl, fun _ => ?_⟩
+    · show b4.fl.c = !c
+      rw [h4, h3]; cases c <;> decide
+    · show b4.fl.v = c
+      rw [h4, h3]; cases c <;> decide
+  · rename_i h
+    simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at h
+    exact ⟨b, rfl, Keep.refl .., frel_open h.1 h.2 ..⟩
+
 /-- What `imul` with a register as its destination does; `cf` and `of` are the overflow. -/
 theorem imul_next {w : Width} {o : Option (RegOrMem w)} {d : RegOrMem w} {x : Operand w} {r : Reg64}
     (h0 : o.getD d = .reg (.low r w)) (hd : RmOk lab d) (hs : OpOk lab x) (s : XData) :
@@ -94,10 +132,10 @@ theorem reg_rel2 {f live : Live} {s : XData} {a b : AState} (hr : Rel f s a) {r 
       simp only [List.mem_cons, not_or] at this ⊢
       exact ⟨fun h => h2 (gpr_inj.mp h), fun h => h1 (gpr_inj.mp h), this⟩
 
-theorem mul_sim {x : RegOrMem .W64} {f live : Live} {l : Loc} (hc : live.cf = false) (ho : live.of = false)
+theorem mul_sim {x : RegOrMem .W64} {f live : Live} {l : Loc}
     (h1 : fetch lab TS x = some l) {s : XData} {a : AState} (hr : Rel f s a) (hx : XRuns A lab Rd Wr (.mul x) s) :
     Sim A lab Rd Wr live (.mul x) (l.code ++ [.alu .mul .W64 TD (.reg (gpr .rax)) (.reg l.reg),
-        .umulh (gpr .rdx) (.reg (gpr .rax)) (.reg l.reg), .alu .orr .W64 (gpr .rax) .XZR (.reg TD)]) s a := by
+        .umulh (gpr .rdx) (.reg (gpr .rax)) (.reg l.reg), .alu .orr .W64 (gpr .rax) .XZR (.reg TD)] ++ mulFlags live) s a := by
   have hs := fetch_ok h1
   let u : BitVec 64 := s.regs.get (.low .rax .W64)
   let v : BitVec 64 := rmVal A s x
@@ -128,23 +166,37 @@ theorem mul_sim {x : RegOrMem .W64} {f live : Live} {l : Loc} (hc : live.cf = fa
   have e3 (b : AState) : (M.alu .orr .W64 (gpr .rax) .XZR (.reg TD)).exec A b = b.set (gpr .rax) (b.reg TD) := by
     show b.set _ _ = _
     simp [Alu.eval, AState.gw]
-  refine ⟨_, _, k1.append (steps_exec rfl (steps_exec rfl (steps_one _ rfl))),
+  have h : u.unsigned * v.unsigned = ((u.toNat * v.toNat : Nat) : Int) := by simp [BitVec.unsigned]
+  have hi : BitVec.ofInt 64 ((u.unsigned * v.unsigned) >>> 64) = BitVec.ofNat 64 (u.toNat * v.toNat / 2 ^ 64) := by
+    rw [h, show ((u.toNat * v.toNat : Nat) : Int) >>> 64 = ((u.toNat * v.toNat) >>> 64 : Nat) from rfl,
+      BitVec.ofInt_natCast, Nat.shiftRight_eq_div_pow]
+  let b := ((a1.set TD (u * v)).set (gpr .rdx) (BitVec.ofNat 64 (u.toNat * v.toNat / 2 ^ 64))).set (gpr .rax) (u * v)
+  have hb : Steps A Rd Wr [.alu .mul .W64 TD (.reg (gpr .rax)) (.reg l.reg),
+      .umulh (gpr .rdx) (.reg (gpr .rax)) (.reg l.reg), .alu .orr .W64 (gpr .rax) .XZR (.reg TD)] a1 b := by
+    refine steps_exec rfl (steps_exec rfl ?_)
+    rw [e1, e2]
+    have := steps_one (A := A) (Rd := Rd) (Wr := Wr) (a := (a1.set TD (u * v)).set (gpr .rdx)
+      (BitVec.ofNat 64 (u.toNat * v.toNat / 2 ^ 64))) (M.alu .orr .W64 (gpr .rax) .XZR (.reg TD)) rfl
+    rwa [e3, set_other _ _ (by decide), set_same] at this
+  have r1 : b.reg (gpr .rax) = u * v := set_same ..
+  have r2 : b.reg (gpr .rdx) = BitVec.ofNat 64 (u.toNat * v.toNat / 2 ^ 64) := (set_other _ _ (by decide)).trans (set_same ..)
+  obtain ⟨b', m1, m2, m3⟩ := mulFlags_steps (A := A) (Rd := Rd) (Wr := Wr) live b
+    (c := (u * v).unsigned != u.unsigned * v.unsigned) (by
+      rw [r2, h, Bool.eq_iff_iff]
+      have h1 : u.toNat * v.toNat < 2 ^ 128 := by have := Nat.mul_lt_mul'' u.isLt v.isLt; omega
+      simp only [BitVec.unsigned, BitVec.toNat_mul, bne_iff_ne, ne_eq, BitVec.toNat_eq, BitVec.toNat_ofNat,
+        show (0 : BitVec 64).toNat = 0 from rfl]
+      omega)
+  refine ⟨_, b', by simpa using (k1.append hb).append m1,
     reg_rel2 hr (r := .rax) (q := .rdx) (u := u * v) (v := BitVec.ofInt 64 ((u.unsigned * v.unsigned) >>> 64))
-      (by decide) ?_ ?_ ?_ (frel_open hc ho _ ((u * v).unsigned != u.unsigned * v.unsigned)
-        ((u * v).unsigned != u.unsigned * v.unsigned)),
+      (by decide) ?_ ((m2.reg _ (by simp [gpr])).trans r1) ((m2.reg _ (by simp [gpr])).trans (r2.trans hi.symm)) m3,
     fun hL Rd Wr Ex post p nx jmp h => ?_⟩
-  rotate_left 3
+  rotate_left 1
   · obtain ⟨_, h⟩ := next hL _ _ _ _ _ _ _ h
     obtain ⟨st, rfl, h⟩ := h _
     exact h
-  all_goals rw [e1, e2, e3]
-  · exact (((k3.mono (by simp)).trans (Keep.set _ _ _ (by simp))).trans (Keep.set _ _ _ (by simp))).trans
-      (Keep.set _ _ _ (by simp))
-  · rw [set_same, set_other _ _ (by decide), set_same]
-  · rw [set_other _ _ (by decide), set_same]
-    have h : u.unsigned * v.unsigned = ((u.toNat * v.toNat : Nat) : Int) := by simp [BitVec.unsigned]
-    rw [h, show ((u.toNat * v.toNat : Nat) : Int) >>> 64 = ((u.toNat * v.toNat) >>> 64 : Nat) from rfl,
-      BitVec.ofInt_natCast, Nat.shiftRight_eq_div_pow]
+  · exact ((((k3.mono (by simp)).trans (Keep.set _ _ _ (by simp))).trans (Keep.set _ _ _ (by simp))).trans
+      (Keep.set _ _ _ (by simp))).trans (m2.mono (by simp))
 
 theorem exec_csel (d : XReg) (n m : XRegOrXzr) (cc : Kraken.AArch64.CondCode) (b : AState) :
     (M.csel .W64 d n m cc).exec A b = b.set d (if cc.interp b.fl then b.get n else b.get m) := by
@@ -562,7 +614,6 @@ theorem divisor_steps {w : Width} {x : RegOrMem w} {c1 b} (h : divisor lab x = s
     cases h
     exact ⟨a, rfl, hr.get r _, Keep.refl _ _, gpr_ne r (by simp), gpr_ne r (by simp), gpr_ne r (by simp),
       gpr_ne r (by simp)⟩
-  · cases h
   · simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h
     obtain ⟨l, h1, rfl, rfl⟩ := h
     obtain ⟨a1, k1, k2, k3, _⟩ := fetch_steps (Wr := Wr) h1 (by decide) hr ho (by simp)
@@ -624,7 +675,6 @@ theorem divisor_ok {w : Width} {x : RegOrMem w} {c1 b} (h : divisor lab x = some
   unfold divisor at h
   split at h
   · trivial
-  · cases h
   · simp only [Option.map_eq_some_iff] at h
     obtain ⟨l, h1, _⟩ := h
     exact fetch_ok h1
