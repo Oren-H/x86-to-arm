@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """tests/run.py: test x86arm from the assembly text to the running program. Tests, not proofs.
 
-1. tests/compiled.s and tests/hand.s are translated and linked with driver.c for AArch64. That program and the one with
-   the original assembly on x86-64 have to print the same.
+1. tests/compiled.s, tests/hand.s and tests/rotate.s are translated and linked with driver.c for AArch64. That program and
+   the one with the original assembly on x86-64 have to print the same.
 2. Every file of tests/refused has to be refused, with a message that names the file.
 
 Needs gcc for both machines (CC_X86, CC_ARM); RUN_X86 and RUN_ARM are the commands that run a program for each, by
@@ -15,7 +15,7 @@ CC_X86, CC_ARM = env("CC_X86", "x86_64-linux-gnu-gcc"), env("CC_ARM", "aarch64-l
 RUN_X86, RUN_ARM = env("RUN_X86", "").split(), env("RUN_ARM", "qemu-aarch64").split()
 FLAGS = ("-S -O2 -fpie -mgeneral-regs-only -fcf-protection=none -fno-asynchronous-unwind-tables -fno-jump-tables "
          "-fno-stack-protector").split()
-sources = [here / "compiled.s", here / "hand.s"]
+sources = [here / "compiled.s", here / "hand.s", here / "rotate.s"]
 
 
 def x86arm(files, out):

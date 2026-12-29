@@ -57,6 +57,7 @@ def Alu.eval : Alu → {n : Nat} → BitVec n → BitVec n → BitVec n
   | .lsrv, n, a, b => a >>> (b.toNat % n)
   | .asrv, n, a, b => a.sshiftRight (b.toNat % n)
   | .udiv, _, a, b => a / b
+  | .rorv, n, a, b => a.rotateRight (b.toNat % n)
 
 /-- The value of an offset. -/
 def Off.val (w : MemWidth) : Off → BitVec 64
@@ -112,6 +113,7 @@ def M.exec (A : String → Int64) (a : AState) : M → AState
   | .lsli w d n k => a.set d ((a.gw w n <<< k.val).setWidth 64)
   | .lsri w d n k => a.set d ((a.gw w n >>> k.val).setWidth 64)
   | .asri w d n k => a.set d (((a.gw w n).sshiftRight k.val).setWidth 64)
+  | .rori w d n k => a.set d (((a.gw w n).rotateRight k.val).setWidth 64)
   | .uxt d n half => a.set d (a.get n &&& lowBits half)
   | .sxtw d n => a.set d (((a.get n).setWidth 32).signExtend 64)
   | .bfi d n half => a.set d ((a.reg d &&& ~~~lowBits half) ||| (a.get n &&& lowBits half))
@@ -361,6 +363,17 @@ theorem sbfm_asr64 (x : BitVec 64) (k : Nat) (hk : k < 64) :
   · simp [h, show k + i < 64 by omega]; omega
   · simp [h, show ¬ k + i < 64 by omega, show 64 - k - 1 < 64 - k by omega, show k + (64 - k - 1) = 63 by omega]
     omega
+
+theorem extr_ror {n : Nat} (x : BitVec n) (k : Nat) (hk : k < n) :
+    (if (k % n == 0) = true then x else x <<< (n - k % n) ||| x >>> (k % n)) = x.rotateRight k := by
+  simp only [BitVec.rotateRight, BitVec.rotateRightAux, Nat.mod_eq_of_lt hk]
+  split
+  · rename_i h
+    have h : k = 0 := by simpa using h
+    subst h
+    simp
+  · exact BitVec.or_comm ..
+
 theorem sbfm_sxtw (x : BitVec 64) : evalSBFM (w := .W64) x 0 31 = (x.setWidth 32).signExtend 64 := by
   simp [evalSBFM]
 
@@ -594,6 +607,10 @@ theorem goes_exec (m : M) (hm : m.isAlu) (hA : ∀ l, m.lab = some l → label! 
     cases w
     · exact congrArg (fun v => next { t with regs := t.regs.setRegOrZr (xr .W32 d) v }) (sbfm_asr32 _ _ k.isLt)
     · exact congrArg (fun v => next { t with regs := t.regs.setRegOrZr (xr .W64 d) v }) (sbfm_asr64 _ _ k.isLt)
+  | rori w d n k =>
+    refine (goes_zr (.reg d) (((abs t).gw w n).rotateRight k.val) t.status fun p next jmp => ?_).to rfl
+    simp only [M.arm, Operation.interp, MachineData.setRegOrZr, getZr]
+    exact congrArg (fun v => next { t with regs := t.regs.setRegOrZr (xr w d) v }) (extr_ror _ _ k.isLt)
   | uxt d n half =>
     refine (goes_zr (.reg d) ((abs t).gw .W32 n &&& (lowBits half).setWidth 32) t.status fun p next jmp => ?_).to
       (by

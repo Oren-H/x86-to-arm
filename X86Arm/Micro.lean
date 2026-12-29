@@ -19,7 +19,7 @@ abbrev AInstr := Kraken.AArch64.Instr
 abbrev ADir := Kraken.AArch64.Directive
 
 /-- The three-register operations without flags. -/
-inductive Alu | add | sub | and | orr | eor | mul | lslv | lsrv | asrv | udiv
+inductive Alu | add | sub | and | orr | eor | mul | lslv | lsrv | asrv | udiv | rorv
   deriving DecidableEq, Repr
 
 /-- A load or store offset that the encoding has: 12 bits unsigned, in units of the access size, or 9 bits signed. -/
@@ -48,6 +48,8 @@ inductive M
   | lsli (w : RegWidth) (d : XReg) (n : XRegOrXzr) (k : Fin w.bits)
   | lsri (w : RegWidth) (d : XReg) (n : XRegOrXzr) (k : Fin w.bits)
   | asri (w : RegWidth) (d : XReg) (n : XRegOrXzr) (k : Fin w.bits)
+  /-- a rotation to the right -/
+  | rori (w : RegWidth) (d : XReg) (n : XRegOrXzr) (k : Fin w.bits)
   /-- the low 8 (`false`) or 16 (`true`) bits, zero-extended -/
   | uxt (d : XReg) (n : XRegOrXzr) (half : Bool)
   | sxtw (d : XReg) (n : XRegOrXzr)
@@ -139,7 +141,8 @@ def aluArm (op : Alu) (w : RegWidth) (d : XReg) (n m : XRegOrXzr) : AInstr :=
     | .lslv => .LSLV (xr w d) (zr w n) (zr w m)
     | .lsrv => .LSRV (xr w d) (zr w n) (zr w m)
     | .asrv => .ASRV (xr w d) (zr w n) (zr w m)
-    | .udiv => .UDIV (xr w d) (zr w n) (zr w m)⟩
+    | .udiv => .UDIV (xr w d) (zr w n) (zr w m)
+    | .rorv => .RORV (xr w d) (zr w n) (zr w m)⟩
 
 /-- The instruction in Kraken's syntax. -/
 def M.arm : M → AInstr
@@ -159,6 +162,7 @@ def M.arm : M → AInstr
   | .lsli w d n k => ⟨w, .UBFM (xr w d) (zr w n) ((w.bits - k.val) % w.bits) (w.bits - 1 - k.val)⟩
   | .lsri w d n k => ⟨w, .UBFM (xr w d) (zr w n) k.val (w.bits - 1)⟩
   | .asri w d n k => ⟨w, .SBFM (xr w d) (zr w n) k.val (w.bits - 1)⟩
+  | .rori w d n k => ⟨w, .EXTR (xr w d) (zr w n) (zr w n) k.val⟩
   | .uxt d n half => ⟨.W32, .UBFM (xr _ d) (zr _ n) 0 (if half then 15 else 7)⟩
   | .sxtw d n => ⟨.W64, .SBFM (xr _ d) (zr _ n) 0 31⟩
   | .bfi d n half => ⟨.W64, .BFM (xr _ d) (zr _ n) 0 (if half then 15 else 7)⟩

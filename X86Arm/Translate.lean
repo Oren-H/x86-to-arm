@@ -258,6 +258,31 @@ def shiftCode (op : Sh) (w : Width) (live : Live) (c : ShiftCountExpr) (d : XReg
     else none
   | _ => none
 
+/-- A register whose 32 or 64 bits are copies of the low bits of `a`, side by side: `T1` for 8 and 16 bits. A rotation
+of it rotates every copy. -/
+def copies (w : Width) (a : XRegOrXzr) : List M × XRegOrXzr :=
+  match w with
+  | .W8 => ([.lsli .W32 T2 a 8, .bfi T2 a false, .lsli .W32 T1 (.reg T2) 16, .bfi T1 (.reg T2) true], .reg T1)
+  | .W16 => ([.lsli .W32 T1 a 16, .bfi T1 a true], .reg T1)
+  | _ => ([], a)
+
+/-- The rotation to the right that a rotation by `n` is. -/
+def rotRight (left : Bool) (w : RegWidth) (n : Nat) : Fin w.bits :=
+  ⟨(if left then w.bits - n % w.bits else n) % w.bits, Nat.mod_lt _ (by cases w <;> decide)⟩
+
+/-- A rotation by a constant or by `cl`. No instruction here touches a flag, so `zf` and `sf` stay, as in x86-64. `cf`
+and `of` must not be live after it. -/
+def rotCode (left : Bool) (w : Width) (f live : Live) (c : ShiftCountExpr) (d : XReg) (a : XRegOrXzr) :
+    Option (List M) :=
+  if live.cf || live.of || !live.sub f then none else
+  let (k, x) := copies w a
+  match c with
+  | .cl =>
+    if left then some (k ++ [.alu .sub .W32 T2 .XZR (.reg (gpr .rcx)), .alu .rorv (rw w) d x (.reg T2)])
+    else some (k ++ [.alu .rorv (rw w) d x (.reg (gpr .rcx))])
+  | .imm8 (.int64 v) => some (k ++ [.rori (rw w) d x (rotRight left (rw w) v.toBitVec.toNat)])
+  | _ => none
+
 /-- `x := a + 1` or `a - 1` for 64 bits, where `cf` stays as it was and is live after. For the other flags `x` is added
 to `-C` and `C`: that gives `x` again, and `C` as the carry. -/
 def stepKeepC (op : Alu) (live : Live) (x : XReg) (a : XRegOrXzr) : Option (List M) :=
@@ -399,6 +424,12 @@ def trOp (lab : String → Bool) (f live : Live) {w : Width} : XOp w → Option 
   | .shl d c => unary lab d (shiftCode .shl w live c)
   | .shr d c => unary lab d (shiftCode .shr w live c)
   | .sar d c => unary lab d (shiftCode .sar w live c)
+  | .rol d c => unary lab d (rotCode true w f live c)
+  | .ror d c => unary lab d (rotCode false w f live c)
+  | .rorx (.low r _) s (.int64 v) => keep do
+    let l ← fetch lab TS s
+    if isWide w then some (l.code ++ [.rori (rw w) (gpr r) (.reg l.reg) (rotRight false (rw w) v.toBitVec.toNat)])
+    else none
   -- the flags of these are open, or not needed here
   | .imul d a b => do
     if live.cf || live.of || !isWide w then none else

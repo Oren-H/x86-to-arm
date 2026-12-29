@@ -17,7 +17,9 @@ static u64 call(void *f, u64 a, u64 b, u64 c, u64 d) { return ((u64 (*)(u64, u64
 #endif
 
 #define FUNCTIONS(X) X(gcd, 64) X(fib, 64) X(collatz, 32) X(order, 64) X(next, 64) \
-  X(add128, 64) X(sub128, 64) X(mulmod, 64) X(keepcarry, 64) X(bits, 64) X(narrow, 64) X(memory, 64)
+  X(add128, 64) X(sub128, 64) X(mulmod, 64) X(keepcarry, 64) X(bits, 64) X(narrow, 64) X(memory, 64) \
+  X(rot64, 64) X(rot32, 64) X(rot16, 64) X(rot8, 64) X(rotedge, 64) X(rotmem, 64) X(rotflags, 64) \
+  X(rotloop, 64) X(rotx, 64)
 #define DECLARE(f, w) extern void f(void);
 FUNCTIONS(DECLARE)
 extern void hash(void), sort(void), crc32(void), same(void);

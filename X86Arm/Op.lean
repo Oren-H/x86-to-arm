@@ -1,4 +1,5 @@
 import X86Arm.MulDiv
+import X86Arm.Rotate
 
 /-!
 # Every operation that `trOp` translates is simulated
@@ -158,6 +159,14 @@ theorem trOp_sim {w : Width} (op : XOp w) {f live : Live} {c} (h : trOp lab f li
   · exact shift_sim .shl h hr hx
   · exact shift_sim .shr h hr hx
   · exact shift_sim .sar h hr hx
+  · exact rot_sim true h hr hx
+  · exact rot_sim false h hr hx
+  · obtain ⟨hl, h⟩ := keep_some h
+    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    obtain ⟨l, h1, h⟩ := h
+    split at h
+    · cases h; exact rorx_sim hl ‹_› h1 hr hx
+    · cases h
   · split at h
     · cases h
     rename_i hg
