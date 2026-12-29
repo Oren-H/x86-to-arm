@@ -12,12 +12,12 @@ It was written for the ARM port of Doppio. That port, with its own copy of the t
 |---|---|
 | `README.md` | status, what is translated and what is not, an example, ideas for the next steps |
 | `PROOF.md` | how the translation works, the theorems, what is outside them |
-| `X86Arm/Translate.lean` | the translator itself, about 500 lines |
+| `X86Arm/Translate.lean` | the translator itself, about 640 lines |
 
 ## Structure
 
 - `X86Arm/`, in the order of the imports: `Bits`, `Micro` (the emitted instructions), `Access`, `MicroSound` (what they
-  do), `Translate`, `XVal`, `Fetch`, `Flags`, `Compute`, `Ops`, `Ops2`, `Moves`, `MulDiv`, `SignedDiv`, `Rotate` (one kind
+  do), `Translate`, `XVal`, `Fetch`, `Flags`, `Compute`, `Ops`, `Ops2`, `Moves`, `MulDiv`, `SignedDiv`, `WideMul`, `Narrow`, `Rotate` (one kind
   of operation after the other), `Op` (`trOp_sim`), `Run`, `Layout`, `Place`, `Control`, `Indirect` (jumps and calls
   through registers and memory, and the data), `Program` (`translate_sound`, the main theorem),
   `WholeProgram` (`translateProgram_returns`, about what the command line runs).
@@ -36,7 +36,8 @@ It was written for the ARM port of Doppio. That port, with its own copy of the t
 - A new instruction needs all of: the case in `trOp` or `trDir`; its flags in `uses` and `keeps` (`Annotate.lean`); its
   simulation proof (`trOp_sim` in `Op.lean` joins them); if it emits an instruction that is new, `M` and its proof in
   `Micro.lean` and `MicroSound.lean`; a test in a `.s` file of `tests/` and in `tests/driver.c` that uses its result and its flags; and
-  the list in `README.md`. If it was an example in `tests/refused/`, take that out.
+  the list in `README.md`. If it was an example in `tests/refused/`, take that out. A folder
+  there is one program of several files.
 - Never call something verified unless Lean has checked the theorem.
 - Keep the status table of `README.md` up to date.
 
@@ -45,7 +46,7 @@ It was written for the ARM port of Doppio. That port, with its own copy of the t
 ```bash
 lake build                        # the translator, its proof, the program; two minutes from nothing
 ./x86arm FILE.s ... [-o OUT.s]    # translate
-python3 tests/run.py              # the tests, 10 seconds; --compile makes the .s files of the C files anew
+python3 tests/run.py              # the tests, 20 seconds; --compile makes the .s files of the C files anew
 ```
 
 Setup: `elan` (it installs the Lean of `lean-toolchain`), and

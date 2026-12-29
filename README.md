@@ -71,12 +71,14 @@ ARM code cannot call it directly. `x86_call` does the change, with a stack of it
 
 ## What it translates
 
-- `mov`, `movzx` (from 8 and 16 bits), `movslq`, `lea`, `push`, `pop`, `xchg`, `bswap`, `setcc`, `cmovcc`
+- `mov`, `movzx`, `movsx` (also as `movslq`, `movswl` and so on), `cltq`, `cwtl`, `cbtw`, `lea`, `push`, `pop`, `xchg`,
+  `bswap`, `setcc`, `cmovcc`
 - `add`, `sub`, `adc`, `sbb`, `inc`, `dec`, `neg`, `not`, `and`, `or`, `xor`, `cmp`, `test`, `shl`, `shr`, `sar`
 - `rol`, `ror`, where the carry and overflow flags are not used afterwards, and `rorx`
-- `imul` with a register as its result, 64-bit `mul`, `bsr`
+- `imul` with one, two or three operands and `mul`, where the carry and overflow flags are not used afterwards (of 16
+  bits only `imul` with two or three operands); `bsr`
 - 32- and 64-bit `div` and `idiv` (the 64-bit ones become about 450 instructions, as ARM cannot divide 128 bits by 64),
-  `cltd`, `cqto`, `cltq`
+  `cltd`, `cqto`
 - `jmp` and `jcc` to a label, `call` of a label, `jmp` and `call` through a register or memory (`jmp *%rax`,
   `call *8(%rdi)`), `ret`
 - numbers, strings and differences of two labels (`.long .L4-.L2`, 4 or 8 bytes) in `.rodata` and `.data`, zeros in
@@ -87,20 +89,22 @@ Many of these only in some widths, or only where certain flags are not used afte
 
 Not translated: SSE and AVX, absolute addresses (use `%rip`), also as data (`.quad f`), the parity flag, the registers
 `ah` to `dh`, division of 8 and 16 bits, rotations through the carry (`rcl`, `rcr`), atomic instructions, system calls.
-Two gaps that compiled code runs into: `imul` with one operand, which gcc uses to divide a `long` by a constant, and
-`movswl`, for arithmetic on `short`. A program that contains something else is refused as a whole, with the file and the
-line.
+Gaps that code from gcc runs into: an address with an offset from a label (`t+8(%rip)`, one element of a static array),
+`.comm` (static data that starts as zero), `divb` and `idivw` (some divisions of `char` and `short`), `ah` in some
+divisions of a `signed char` by a constant, `leave` (only at `-O0`), and debug information (`-g`). A program that contains something
+that is not translated is refused as a whole, with the file and the line.
 
-All functions that are called have to be in the files given. These are read as one program, so a label may be defined only
-once. gcc numbers its local labels (`.L4`) from the start in every file, so they have to be renamed if there are several.
+All functions that are called have to be in the files given. A label without `.globl` belongs to its file, as for the GNU
+tools: where files share a name, such as gcc's `.L4`, `x86arm` gives each of these labels a new one (`.L4.2`). Two
+`.globl` of one name are an error, and so is a name that could mean the labels of several other files.
 
 ## Tests
 
 ```bash
-python3 tests/run.py      # 10 seconds
+python3 tests/run.py      # 20 seconds
 ```
 
-calls 50 functions, compiled and hand-written, 180 thousand times, on x86-64 and translated under qemu, and compares the
+calls about 120 functions, compiled and hand-written, 327 thousand times, on x86-64 and translated under qemu, and compares the
 answers. It also checks that the programs in `tests/refused/` are refused. The x86-64 machine needs BMI2, for `rorx`.
 
 ## What is where
@@ -117,8 +121,7 @@ answers. It also checks that the programs in `tests/refused/` are refused. The x
 
 None of this is started, apart from the instructions listed above.
 
-1. **More of what compilers write**: `imul` with one operand, `movswl`, SSE, each with its proof; and local labels of the
-   same name in several files.
+1. **More of what compilers write**: the gaps listed above first, then SSE, each with its proof.
 2. **A theorem about the bytes of the finished file**, so that the printer, the assembler and the linker need no trust.
    This exists for one program, the Doppio port (below), but is written with Doppio's definitions.
 3. **System calls**, also there.

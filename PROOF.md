@@ -20,6 +20,10 @@
   after `rol` and `ror`.
 - **Signed division** (`SignedDiv.lean`). 32 bits: AArch64's 64-bit `sdiv`. 64 bits: the absolute values of the 128-bit
   dividend and of the divisor, the unsigned division bit by bit, then the signs.
+- **Products of twice the width** (`WideMul.lean`). 64 bits: one instruction for each half. 32 and 8 bits: one product of
+  the extended operands holds both halves.
+- **Shifts of 8 and 16 bits** (`Narrow.lean`) are 32-bit shifts of the operand, extended with its sign for `sar`, else
+  with zeros.
 - What `translate` does not know, it refuses: its answer is `none`.
 - `translateProgram` (`X86Arm/WholeProgram.lean`) is `translate` with a list of entries, the labels where a caller may
   come in. There no flag may be live. `Main.lean` runs it on the files that it has read.
@@ -74,10 +78,15 @@ The theorem is about `q`, a list of directives. These steps are outside it:
 1. **Reading.** `Main.lean` makes `p` of the files: the code of all files, then `.rodata`, `.data` and `.bss`, with an
    `.align` between each two, for which a placement may take any size. So the linker may move the sections apart, but has
    to keep this order, as it does by default. Instructions go through Kraken's parser. Alignments inside the code are left
-   out, as they only move it, and so are symbol types and sizes. `cltq` is read as `movslq %eax, %rax`. Kraken does
+   out, as they only move it, and so are symbol types and sizes. `cltq`, `cwtl` and `cbtw` are read as `movslq %eax, %rax`,
+   `movswl %ax, %eax` and `movsbw %al, %ax`. Kraken does
    not have `cltd` and `cqto`; they are read as three and six instructions that change no flag (`cltd_exact`,
    `cqto_exact`). Its parser has no `*` before the target of an indirect jump or call: `Main.lean` takes it away, only
    before a register or a memory operand with one, and also a `notrack`.
+
+   Where several files have a label of the same name, those without `.globl` get new names, in the definition and in every
+   use (`definitions`, `meant`, `bindLabels`). The program then checks that the labels of each changed directive are the
+   intended ones, and that the way back leads to the original. That each name means the right label is not proved.
 2. **Printing** `q` as text, mostly with Kraken's printer.
 3. **The assembler and the linker.** The code has to be smaller than 128 MB, the reach of a branch. For a branch that does
    not reach, the linker would put in code of its own.
@@ -92,8 +101,9 @@ The theorem is about `q`, a list of directives. These steps are outside it:
 
 ## What is tested
 
-`tests/run.py` runs 50 functions on both machines (AArch64 under qemu) and compares 180 thousand answers. With a
-changed instruction put into the translation by hand, the answers differed, except where the changed result was not used.
+`tests/run.py` runs about 120 functions on both machines (AArch64 under qemu) and compares 327 thousand answers. Changed
+instructions put into the translation by hand were noticed nearly always; those that were not and that somebody looked at
+made no difference to a result.
 Of Doppio's checker, 626 thousand directives, `x86arm` makes the same instructions and data as the earlier program that
 the port was built with, whose output ran on the 238 files of the Lean Kernel Arena with the same answers as the original.
 
