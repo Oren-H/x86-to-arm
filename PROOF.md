@@ -64,12 +64,14 @@ nothing for a program that has been proved right wherever it lies in memory.
 **Labels without live flags have the same address on both sides** (`translate_sound` says so). Only such labels can be
 used as addresses, so a pointer to data is the same number in both programs.
 
-**Tables of labels.** For the same reason a difference of two such labels in a table is the same number in both programs.
+**Labels in data.** For the same reason the address of such a label (`.quad f`), or a difference of two of them, is the same
+number in both programs.
 The semantics does not put data into memory: the theorems take the memory as it is, the same for both. They do say that if
 the data of `q` is in it (`DataA`), so is the data of `p` (`DataX`), at the same addresses. That is what a proof about `p`
 needs to know about its tables. The numbers are those of the placements that the theorem chooses, not those in an x86-64
-object file, where the code has other sizes. That the assembler and the linker put these bytes into the file belongs to
-the steps below.
+object file, where the code has other sizes. That these bytes get into memory belongs to the steps below: the assembler
+and the linker put them into the file, and in a position-independent program the loader adds the place of the program to
+each address.
 
 ## From the theorem to a running program
 
@@ -91,7 +93,7 @@ The theorem is about `q`, a list of directives. These steps are outside it:
    use (`definitions`, `meant`, `bindLabels`). The program then checks that the labels of each changed directive are the
    intended ones, and that the way back leads to the original. That each name means the right label is not proved.
 2. **Printing** `q` as text, mostly with Kraken's printer.
-3. **The assembler and the linker.** The code has to be smaller than 128 MB, the reach of a branch. For a branch that does
+3. **The assembler, the linker and the loader.** The code has to be smaller than 128 MB, the reach of a branch. For a branch that does
    not reach, the linker would put in code of its own.
 4. **The caller**, `runtime/x86_call.s`: written by hand.
 
@@ -104,7 +106,7 @@ The theorem is about `q`, a list of directives. These steps are outside it:
 
 ## What is tested
 
-`tests/run.py` runs about 130 functions on both machines (AArch64 under qemu) and compares 350 thousand answers. Changed
+`tests/run.py` runs about 140 functions on both machines (AArch64 under qemu) and compares 375 thousand answers. Changed
 instructions put into the translation by hand were noticed nearly always; those that were not and that somebody looked at
 made no difference to a result.
 Of Doppio's checker, 626 thousand directives, `x86arm` makes the same instructions and data as the earlier program that
