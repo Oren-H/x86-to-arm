@@ -1,5 +1,6 @@
 import X86Arm.SignedDiv
 import X86Arm.WideMul
+import X86Arm.Narrow
 import X86Arm.Rotate
 
 /-!
@@ -53,6 +54,11 @@ theorem trOp_sim {w : Width} (op : XOp w) {f live : Live} {c} (h : trOp lab f li
     obtain ⟨l, h1, h⟩ := h
     split at h
     · cases h; exact movsx_sim hl h1 hr hx
+    · cases h; exact movsx_wide_sim hl rfl rfl h1 hr hx
+    · cases h; exact movsx_wide_sim hl rfl rfl h1 hr hx
+    · cases h; exact movsx_wide_sim hl rfl rfl h1 hr hx
+    · cases h; exact movsx_wide_sim hl rfl rfl h1 hr hx
+    · cases h; exact movsbw_sim hl h1 hr hx
     · cases h
   · obtain ⟨hl, h⟩ := keep_some h
     split at h
@@ -157,9 +163,15 @@ theorem trOp_sim {w : Width} (op : XOp w) {f live : Live} {c} (h : trOp lab f li
   · split at h
     · cases h
     · rename_i hw; exact neg_sim (by simpa using hw) h hr hx
-  · exact shift_sim .shl h hr hx
-  · exact shift_sim .shr h hr hx
-  · exact shift_sim .sar h hr hx
+  · split at h
+    · exact shift_sim .shl h hr hx
+    · exact narrowShift_sim .shl h hr hx
+  · split at h
+    · exact shift_sim .shr h hr hx
+    · exact narrowShift_sim .shr h hr hx
+  · split at h
+    · exact shift_sim .sar h hr hx
+    · exact narrowShift_sim .sar h hr hx
   · exact rot_sim true h hr hx
   · exact rot_sim false h hr hx
   · obtain ⟨hl, h⟩ := keep_some h
@@ -171,12 +183,15 @@ theorem trOp_sim {w : Width} (op : XOp w) {f live : Live} {c} (h : trOp lab f li
   · split at h
     · cases h
     rename_i hg
-    simp only [Bool.or_eq_true, Bool.not_eq_true', not_or, Bool.not_eq_false, Bool.not_eq_true] at hg
+    simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at hg
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨l, h1, ⟨c1, x1⟩, h2, h⟩ := h
     split at h
     · rename_i h0
-      cases h; exact imul_sim h0 hg.1.1 hg.1.2 hg.2 h1 h2 hr hx
+      split at h
+      · cases h; exact imul_sim h0 hg.1 hg.2 ‹_› h1 h2 hr hx
+      · rename_i hw
+        cases h; exact imul_narrow_sim h0 hg.1 hg.2 (by simpa using hw) h1 h2 hr hx
     · cases h
   · split at h
     · cases h
@@ -189,6 +204,9 @@ theorem trOp_sim {w : Width} (op : XOp w) {f live : Live} {c} (h : trOp lab f li
     · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
       obtain ⟨l, h1, rfl⟩ := h
       exact mul32_sim hg.1 hg.2 h1 hr hx
+    · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+      obtain ⟨l, h1, rfl⟩ := h
+      exact mulb_sim hg.1 hg.2 h1 hr hx
     · cases h
   · split at h
     · cases h

@@ -1,10 +1,10 @@
 import X86Arm.MulDiv
 
 /-!
-# Products of twice the width: `imul` with one operand, and the 32-bit `mul`
+# Products of twice the width: `imul` with one operand, and `mul` of 32 and 8 bits
 
 The product of `rax` and the operand goes to `rdx:rax`. For 64 bits AArch64 has an instruction for each half; for 32 bits
-one 64-bit product of the extended operands holds both.
+one 64-bit product of the extended operands holds both. For 8 bits it goes to `ax`.
 -/
 
 namespace X86Arm
@@ -76,17 +76,107 @@ theorem ofInt_low64 (v : Int) : (BitVec.ofInt 128 v).setWidth 64 = BitVec.ofInt 
   simp only [BitVec.toNat_setWidth, BitVec.toNat_ofInt]
   omega
 
-/-! ## `imul` -/
+/-! ## 8 bits -/
 
-/-- The product of two signed numbers, with all its bits. -/
-def sprod {w : Width} (u v : w.type) : BitVec (w.bits * 2) := BitVec.ofInt (w.bits * 2) (u.toInt * v.toInt)
+theorem ofInt_low16 (v : Int) : (BitVec.ofInt 32 v).setWidth 16 = BitVec.ofInt 16 v := by
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_setWidth, BitVec.toNat_ofInt]
+  omega
+
+/-- 8 bits extended to 32. -/
+def ext8 (signed : Bool) (v : BitVec 8) : BitVec 32 := if signed then v.signExtend 32 else v.setWidth 32
+
+/-- An instruction that puts the product into `ax`. -/
+theorem byte_sim (signed : Bool) {op : XOp .W8} {x : RegOrMem .W8} {f live : Live} {l : Loc} {v : BitVec 16} {c : Bool}
+    (hc : live.cf = false) (ho : live.of = false) (h1 : fetch lab TS x = some l) {s : XData} {a : AState}
+    (hr : Rel f s a) (hx : XRuns A lab Rd Wr op s)
+    (next : ∀ [L : Labels], Agree A lab L → ∀ (Rd Wr : Nat → Prop) (Ex : Std.Rco Int64 → Prop)
+      (post : Kraken.X64.MachineState → Prop) (p : Std.Rco Int64) (next : XData → Effects) (jmp : Int64 → XData → Effects),
+      AllP Rd Wr Ex post (Operation.interp op p s next jmp) → RmRd A Rd s x ∧
+        ∀ y, AllP Rd Wr Ex post (next (rmSet A { s with status := openSt y c c } (.reg (.low .rax .W16)) v)))
+    (hv : (ext8 signed (s.regs.get (.low .rax .W8)) * ext8 signed (rmVal A s x)).setWidth 16 = v) :
+    Sim A lab Rd Wr live op (l.code ++ mulByte signed (.reg l.reg)) s a := by
+  obtain ⟨L, hL, Ex, post, p, nx, jmp, hx⟩ := hx
+  obtain ⟨q1, _⟩ := next hL _ _ _ _ _ _ _ hx
+  obtain ⟨a1, k1, k2, k3, k4, _⟩ := fetch_steps (Wr := Wr) h1 (by decide) hr q1 (by simp)
+  have hr1 := hr.keep (k3.mono (by simp)) k4
+  let ext (d : XReg) (n : XRegOrXzr) : M := if signed then .sxt .W32 d n false else .uxt d n false
+  have he (d : XReg) (n : XReg) (b : AState) :
+      (ext d (.reg n)).exec A b = b.set d ((ext8 signed ((b.reg n).setWidth 8)).setWidth 64) := by
+    cases signed
+    · show b.set d (b.reg n &&& 0xff#64) = b.set d ((((b.reg n).setWidth 8).setWidth 32).setWidth 64)
+      generalize b.reg n = y
+      refine congrArg _ ?_
+      bits
+    · rfl
+  have ha (d : XReg) (n : XReg) : (ext d (.reg n)).isAlu = true := by cases signed <;> rfl
+  let a2 := (ext TS (.reg l.reg)).exec A a1
+  let a3 := (ext TD (.reg (gpr .rax))).exec A a2
+  let a4 := (M.alu .mul .W32 TD (.reg TD) (.reg TS)).exec A a3
+  have e2 : a2 = a1.set TS ((ext8 signed (rmVal A s x)).setWidth 64) := (he ..).trans (by rw [← k2])
+  have e3 : a3 = a2.set TD ((ext8 signed (s.regs.get (.low .rax .W8))).setWidth 64) := by
+    refine (he ..).trans ?_
+    rw [← hr1.get .rax .W8, e2, set_other _ _ (by decide)]
+  have e4 : a4.reg TD = ((ext8 signed (s.regs.get (.low .rax .W8))) * (ext8 signed (rmVal A s x))).setWidth 64 := by
+    refine (set_same ..).trans ?_
+    show (((a3.reg TD).setWidth 32) * ((a3.reg TS).setWidth 32)).setWidth 64 = _
+    rw [e3, set_same, set_other _ _ (by decide), e2, set_same]
+    simp
+  have hk : Keep scr a1 a4 := by
+    refine Keep.trans ?_ (Keep.set _ _ _ (by simp))
+    rw [e3, e2]
+    exact (Keep.set _ _ _ (by simp)).trans (Keep.set _ _ _ (by simp))
+  have hk := (k3.mono (S' := scr) (by simp)).trans hk
+  obtain ⟨a5, m1, m2⟩ := writeBack_steps (A := A) (Rd := Rd) (Wr := Wr) (live := live)
+    (s := { s with status := openSt a4.fl c c }) (d := (.reg (.low .rax .W16) : RegOrMem .W16)) (m := none)
+    (e := [.bfi (gpr .rax) (.reg TD) true]) rfl
+    ⟨fun q _ => (hk.reg _ (gpr_scr q)).trans (hr.reg q), hk.mem.trans hr.mem⟩ (fun _ h => by cases h) trivial (v := v) (by
+      show (a4.reg TD).setWidth 16 = v
+      rw [e4, ← hv, BitVec.setWidth_setWidth_of_le _ (by decide)]) (frel_open hc ho a4.fl c c)
+  exact ⟨_, a5, k1.append (steps_exec (ha ..) (steps_exec (ha ..) (steps_exec rfl m1))), m2,
+    fun hL Rd Wr Ex post p nx jmp h => (next hL _ _ _ _ _ _ _ h).2 _⟩
+
+theorem imulb_sim {x : RegOrMem .W8} {f live : Live} {l : Loc} (hc : live.cf = false) (ho : live.of = false)
+    (h1 : fetch lab TS x = some l) {s : XData} {a : AState} (hr : Rel f s a) (hx : XRuns A lab Rd Wr (.imul1 x) s) :
+    Sim A lab Rd Wr live (.imul1 x) (l.code ++ mulByte true (.reg l.reg)) s a := by
+  have hs := fetch_ok h1
+  let u : BitVec 8 := s.regs.get (.low .rax .W8)
+  let v : BitVec 8 := rmVal A s x
+  refine byte_sim true (v := BitVec.ofInt 16 (u.toInt * v.toInt))
+    (c := u.toInt * v.toInt != (BitVec.ofInt 8 (u.toInt * v.toInt)).toInt) hc ho h1 hr hx ?_ ?_
+  · intro L hL Rd Wr Ex post p next jmp h
+    simp only [Operation.interp, allP_rm hL hs, allP_undef] at h
+    exact ⟨h.1, fun y => h.2 y.n y.z false false⟩
+  · show (u.signExtend 32 * v.signExtend 32).setWidth 16 = _
+    rw [show u.signExtend 32 * v.signExtend 32 = BitVec.ofInt 32 (u.toInt * v.toInt) from (BitVec.ofInt_mul ..).symm,
+      ofInt_low16]
+
+theorem mulb_sim {x : RegOrMem .W8} {f live : Live} {l : Loc} (hc : live.cf = false) (ho : live.of = false)
+    (h1 : fetch lab TS x = some l) {s : XData} {a : AState} (hr : Rel f s a) (hx : XRuns A lab Rd Wr (.mul x) s) :
+    Sim A lab Rd Wr live (.mul x) (l.code ++ mulByte false (.reg l.reg)) s a := by
+  have hs := fetch_ok h1
+  let u : BitVec 8 := s.regs.get (.low .rax .W8)
+  let v : BitVec 8 := rmVal A s x
+  refine byte_sim false (v := BitVec.ofInt 16 (u.unsigned * v.unsigned))
+    (c := (u * v).unsigned != u.unsigned * v.unsigned) hc ho h1 hr hx ?_ ?_
+  · intro L hL Rd Wr Ex post p next jmp h
+    simp only [Operation.interp, allP_rm hL hs, allP_undef] at h
+    exact ⟨h.1, fun y => h.2 y.n y.z false false⟩
+  · show (u.setWidth 32 * v.setWidth 32).setWidth 16 = _
+    rw [← ofInt_low16]
+    refine congrArg _ ?_
+    rw [show u.unsigned * v.unsigned = ((u.toNat * v.toNat : Nat) : Int) by simp [BitVec.unsigned], BitVec.ofInt_natCast]
+    apply BitVec.eq_of_toNat_eq
+    simp [BitVec.toNat_mul]
+
+/-! ## `imul` -/
 
 theorem imul1_sim {w : Width} {x : RegOrMem w} {f live : Live} {l : Loc} {k} (hc : live.cf = false) (ho : live.of = false)
     (h1 : fetch lab TS x = some l) (hk : imulCode w (.reg l.reg) = some k) {s : XData} {a : AState} (hr : Rel f s a)
     (hx : XRuns A lab Rd Wr (.imul1 x) s) : Sim A lab Rd Wr live (.imul1 x) (l.code ++ k) s a := by
   have hs := fetch_ok h1
   cases w
-  · cases hk
+  · cases hk; exact imulb_sim hc ho h1 hr hx
   · cases hk
   · cases hk
     let u : BitVec 32 := s.regs.get (.low .rax .W32)

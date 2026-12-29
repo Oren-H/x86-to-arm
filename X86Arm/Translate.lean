@@ -258,6 +258,29 @@ def shiftCode (op : Sh) (w : Width) (live : Live) (c : ShiftCountExpr) (d : XReg
     else none
   | _ => none
 
+/-- Is it 16 bits, not 8? -/
+def half : Width → Bool
+  | .W16 => true | _ => false
+
+/-- `T1` := an 8- or 16-bit value, extended to 32 bits: with its sign for `sar`, else with zeros. -/
+def extend (op : Sh) (w : Width) (a : XRegOrXzr) : M :=
+  match op with | .sar => .sxt .W32 T1 a (half w) | _ => .uxt T1 a (half w)
+
+/-- A shift of an 8- or 16-bit value: one of its extension. For these widths too a count goes up to 31. -/
+def narrowShift (op : Sh) (w : Width) (live : Live) (c : ShiftCountExpr) (d : XReg) (a : XRegOrXzr) : Option (List M) :=
+  if isWide w || live.cf || live.of then none else
+  match c with
+  | .cl =>
+    if live ≠ .none then none else
+    some [extend op w a,
+      .alu (match op with | .shl => .lslv | .shr => .lsrv | .sar => .asrv) .W32 d (.reg T1) (.reg (gpr .rcx))]
+  | .imm8 (.int64 v) =>
+    let n := v.toBitVec.toNat
+    if h : 0 < n ∧ n < 32 then
+      some (extend op w a :: op.imm .W32 d (.reg T1) ⟨n, h.2⟩ :: if live = .none then [] else flagsOf w d)
+    else none
+  | _ => none
+
 /-- A register whose 32 or 64 bits are copies of the low bits of `a`, side by side: `T1` for 8 and 16 bits. A rotation
 of it rotates every copy. -/
 def copies (w : Width) (a : XRegOrXzr) : List M × XRegOrXzr :=
@@ -332,14 +355,21 @@ def idivCode (w : Width) (b : XRegOrXzr) : Option (List M) :=
       .msub .W32 (gpr .rdx) (.reg T1) (.reg TD) (.reg TS), .alu .orr .W32 (gpr .rax) .XZR (.reg T1)]
   | _ => none
 
-/-- The product of `rax` and `b`, both signed, in `rdx:rax`. For 32 bits it is one product of 64 bits. -/
+/-- The product of `al` and the low 8 bits of `b`, in `ax`. -/
+def mulByte (signed : Bool) (b : XRegOrXzr) : List M :=
+  let ext (d : XReg) (a : XRegOrXzr) : M := if signed then .sxt .W32 d a false else .uxt d a false
+  [ext TS b, ext TD (.reg (gpr .rax)), .alu .mul .W32 TD (.reg TD) (.reg TS), .bfi (gpr .rax) (.reg TD) true]
+
+/-- The product of `rax` and `b`, both signed, in `rdx:rax`. For 32 bits it is one product of 64 bits, for 8 bits it goes
+to `ax`. -/
 def imulCode (w : Width) (b : XRegOrXzr) : Option (List M) :=
   let ax := XRegOrXzr.reg (gpr .rax)
   match w with
   | .W64 => some [.alu .mul .W64 TD ax b, .smulh (gpr .rdx) ax b, .alu .orr .W64 (gpr .rax) .XZR (.reg TD)]
   | .W32 => some [.sxtw TS b, .sxtw TD ax, .alu .mul .W64 TD (.reg TD) (.reg TS), .lsri .W64 (gpr .rdx) (.reg TD) 32,
       .alu .orr .W32 (gpr .rax) .XZR (.reg TD)]
-  | _ => none
+  | .W8 => some (mulByte true b)
+  | .W16 => none
 
 /-- The code and the register of a divisor: its own, or `TA`, which the divisions leave alone. -/
 def divisor (lab : String → Bool) {w : Width} : RegOrMem w → Option (List M × XReg)
@@ -382,6 +412,9 @@ def trOp (lab : String → Bool) (f live : Live) {w : Width} : XOp w → Option 
     let l ← fetch lab TS s
     match w, w' with
     | .W64, .W32 => some (l.code ++ [.sxtw (gpr r) (.reg l.reg)])
+    | .W32, .W8 | .W64, .W8 => some (l.code ++ [.sxt (rw w) (gpr r) (.reg l.reg) false])
+    | .W32, .W16 | .W64, .W16 => some (l.code ++ [.sxt (rw w) (gpr r) (.reg l.reg) true])
+    | .W16, .W8 => some (l.code ++ [.sxt .W32 TD (.reg l.reg) false, .bfi (gpr r) (.reg TD) true])
     | _, _ => none
   | .lea (.low r _) a => keep do
     match w with
@@ -456,9 +489,9 @@ def trOp (lab : String → Bool) (f live : Live) {w : Width} : XOp w → Option 
     else if !isWide w then none
     else unary lab d fun x a => some [.movz T1 1 0, .subs (rw w) (.reg x) a (.reg T1)]
   | .neg d => if !isWide w then none else unary lab d fun x a => some [.subs (rw w) (.reg x) .XZR a]
-  | .shl d c => unary lab d (shiftCode .shl w live c)
-  | .shr d c => unary lab d (shiftCode .shr w live c)
-  | .sar d c => unary lab d (shiftCode .sar w live c)
+  | .shl d c => unary lab d (if isWide w then shiftCode .shl w live c else narrowShift .shl w live c)
+  | .shr d c => unary lab d (if isWide w then shiftCode .shr w live c else narrowShift .shr w live c)
+  | .sar d c => unary lab d (if isWide w then shiftCode .sar w live c else narrowShift .sar w live c)
   | .rol d c => unary lab d (rotCode true w f live c)
   | .ror d c => unary lab d (rotCode false w f live c)
   | .rorx (.low r _) s (.int64 v) => keep do
@@ -467,11 +500,13 @@ def trOp (lab : String → Bool) (f live : Live) {w : Width} : XOp w → Option 
     else none
   -- the flags of these are open, or not needed here
   | .imul d a b => do
-    if live.cf || live.of || !isWide w then none else
+    if live.cf || live.of then none else
     let l ← fetch lab TD a
     let (c, r) ← fetchSrc lab b
     match d.getD a with
-    | .reg (.low x _) => some (c ++ l.code ++ [.alu .mul (rw w) (gpr x) (.reg l.reg) r])
+    | .reg (.low x _) =>
+      if isWide w then some (c ++ l.code ++ [.alu .mul (rw w) (gpr x) (.reg l.reg) r]) else
+      some (c ++ l.code ++ [.alu .mul .W32 TD (.reg l.reg) r, .bfi (gpr x) (.reg TD) (half w)])
     | _ => none
   | .mul s => do
     if live.cf || live.of then none else
@@ -485,7 +520,10 @@ def trOp (lab : String → Bool) (f live : Live) {w : Width} : XOp w → Option 
       some (l.code ++ [.alu .orr .W32 TS .XZR (.reg l.reg), .alu .orr .W32 TD .XZR (.reg (gpr .rax)),
         .alu .mul .W64 TD (.reg TD) (.reg TS), .lsri .W64 (gpr .rdx) (.reg TD) 32,
         .alu .orr .W32 (gpr .rax) .XZR (.reg TD)])
-    | _ => none
+    | .W8 =>
+      let l ← fetch lab TS s
+      some (l.code ++ mulByte false (.reg l.reg))
+    | .W16 => none
   | .imul1 s => do
     if live.cf || live.of then none else
     let l ← fetch lab TS s

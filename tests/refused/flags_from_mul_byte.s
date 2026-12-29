@@ -1,5 +1,8 @@
 .globl f
 f:
     movb %dil, %al
-    imulb %sil
+    mulb %sil
+    jo g
+    ret
+g:
     ret

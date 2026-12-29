@@ -117,6 +117,8 @@ def M.exec (A : String → Int64) (a : AState) : M → AState
   | .rori w d n k => a.set d (((a.gw w n).rotateRight k.val).setWidth 64)
   | .uxt d n half => a.set d (a.get n &&& lowBits half)
   | .sxtw d n => a.set d (((a.get n).setWidth 32).signExtend 64)
+  | .sxt w d n half =>
+    a.set d ((if half then ((a.get n).setWidth 16).signExtend w.bits else ((a.get n).setWidth 8).signExtend w.bits).setWidth 64)
   | .bfi d n half => a.set d ((a.reg d &&& ~~~lowBits half) ||| (a.get n &&& lowBits half))
   | .msub w d n m b => a.set d ((a.gw w b - a.gw w n * a.gw w m).setWidth 64)
   | .umulh d n m => a.set d (BitVec.ofNat 64 ((a.get n).toNat * (a.get m).toNat / 2 ^ 64))
@@ -379,6 +381,10 @@ theorem extr_ror {n : Nat} (x : BitVec n) (k : Nat) (hk : k < n) :
 theorem sbfm_sxtw (x : BitVec 64) : evalSBFM (w := .W64) x 0 31 = (x.setWidth 32).signExtend 64 := by
   simp [evalSBFM]
 
+theorem sbfm_low (w : RegWidth) (x : BitVec w.bits) (half : Bool) : evalSBFM (w := w) x 0 (if half then 15 else 7) =
+    if half then (x.setWidth 16).signExtend w.bits else (x.setWidth 8).signExtend w.bits := by
+  cases w <;> cases half <;> simp [evalSBFM]
+
 theorem bfm_low (x y : BitVec 64) (half : Bool) : evalBFM (w := .W64) x y 0 (if half then 15 else 7) =
     (x &&& ~~~lowBits half) ||| (y &&& lowBits half) := by
   cases half <;> simp [evalBFM, lowBits]
@@ -639,6 +645,12 @@ theorem goes_exec (m : M) (hm : m.isAlu) (hA : ∀ l, m.lab = some l → label! 
       (by simp [M.exec, gw64]; rfl)
     simp only [M.arm, Operation.interp, MachineData.setRegOrZr, getZr]
     exact congrArg (fun v => next { t with regs := t.regs.setRegOrZr (xr .W64 d) v }) (sbfm_sxtw _)
+  | sxt w d n half =>
+    refine (goes_zr (.reg d) (if half then (((abs t).gw w n).setWidth 16).signExtend w.bits
+      else (((abs t).gw w n).setWidth 8).signExtend w.bits) t.status fun p next jmp => ?_).to ?_
+    · simp only [M.arm, Operation.interp, MachineData.setRegOrZr, getZr]
+      exact congrArg (fun v => next { t with regs := t.regs.setRegOrZr (xr w d) v }) (sbfm_low w _ half)
+    · cases w <;> cases half <;> simp [M.exec, AState.gw] <;> rfl
   | bfi d n half =>
     refine (goes_zr (.reg d) (((abs t).gw .W64 (.reg d) &&& ~~~lowBits half) ||| ((abs t).gw .W64 n &&& lowBits half))
       t.status fun p next jmp => ?_).to (by simp [M.exec, gw64]; rfl)

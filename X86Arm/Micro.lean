@@ -53,6 +53,8 @@ inductive M
   /-- the low 8 (`false`) or 16 (`true`) bits, zero-extended -/
   | uxt (d : XReg) (n : XRegOrXzr) (half : Bool)
   | sxtw (d : XReg) (n : XRegOrXzr)
+  /-- the low 8 or 16 bits, sign-extended to the width `w`, with zeros above it -/
+  | sxt (w : RegWidth) (d : XReg) (n : XRegOrXzr) (half : Bool)
   /-- the low 8 or 16 bits of `n` into `d`, whose other bits stay -/
   | bfi (d : XReg) (n : XRegOrXzr) (half : Bool)
   | msub (w : RegWidth) (d : XReg) (n m a : XRegOrXzr)
@@ -167,6 +169,7 @@ def M.arm : M → AInstr
   | .rori w d n k => ⟨w, .EXTR (xr w d) (zr w n) (zr w n) k.val⟩
   | .uxt d n half => ⟨.W32, .UBFM (xr _ d) (zr _ n) 0 (if half then 15 else 7)⟩
   | .sxtw d n => ⟨.W64, .SBFM (xr _ d) (zr _ n) 0 31⟩
+  | .sxt w d n half => ⟨w, .SBFM (xr w d) (zr w n) 0 (if half then 15 else 7)⟩
   | .bfi d n half => ⟨.W64, .BFM (xr _ d) (zr _ n) 0 (if half then 15 else 7)⟩
   | .msub w d n m a => ⟨w, .MSUB (xr w d) (zr w n) (zr w m) (zr w a)⟩
   | .umulh d n m => ⟨.W64, .UMULH (xr _ d) (zr _ n) (zr _ m)⟩

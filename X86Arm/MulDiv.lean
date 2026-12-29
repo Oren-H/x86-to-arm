@@ -22,6 +22,32 @@ theorem frel_open {live : Live} (h1 : live.cf = false) (h2 : live.of = false) (y
     FRel live (openSt y cf of) y :=
   ⟨fun h => by simp [h1] at h, fun _ => rfl, fun _ => rfl, fun h => by simp [h2] at h⟩
 
+/-- What `imul` with a register as its destination does; `cf` and `of` are the overflow. -/
+theorem imul_next {w : Width} {o : Option (RegOrMem w)} {d : RegOrMem w} {x : Operand w} {r : Reg64}
+    (h0 : o.getD d = .reg (.low r w)) (hd : RmOk lab d) (hs : OpOk lab x) (s : XData) :
+    ∀ [L : Labels], Agree A lab L → ∀ (Rd Wr : Nat → Prop) (Ex : Std.Rco Int64 → Prop)
+      (post : Kraken.X64.MachineState → Prop) (p : Std.Rco Int64) (next : XData → Effects) (jmp : Int64 → XData → Effects),
+      AllP Rd Wr Ex post (Operation.interp (.imul o d x) p s next jmp) → RmRd A Rd s d ∧ OpRd A Rd s x ∧
+        ∀ y, ∃ st, st = openSt y ((rmVal A s d * opVal A s x).signed != (rmVal A s d).signed * (opVal A s x).signed)
+            ((rmVal A s d * opVal A s x).signed != (rmVal A s d).signed * (opVal A s x).signed) ∧
+          AllP Rd Wr Ex post (next (rmSet A { s with status := st } (.reg (.low r w)) (rmVal A s d * opVal A s x))) := by
+  intro L hL Rd Wr Ex post p next jmp h
+  have fin {α β γ δ : Prop} (h : α ∧ β ∧ γ) (g : γ → δ) : α ∧ β ∧ δ := ⟨h.1, h.2.1, g h.2.2⟩
+  cases o with
+  | none =>
+    simp only [Operation.interp, allP_op hL hs, allP_rm hL hd] at h
+    refine fin h fun h y => ⟨_, rfl, ?_⟩
+    have h0 : d = .reg (.low r w) := h0
+    have e : ∀ v ret, Kraken.X64.MachineData.set s d v p ret = ret (s.setReg (.low r w) v) := by
+      intro v ret; rw [h0]; rfl
+    rw [e] at h
+    exact h y.n y.z false false
+  | some d' =>
+    have h0 : d' = .reg (.low r w) := h0
+    subst h0
+    simp only [Operation.interp, allP_op hL hs, allP_rm hL hd] at h
+    exact fin h fun h y => ⟨_, rfl, h y.n y.z false false⟩
+
 theorem imul_sim {w : Width} {o : Option (RegOrMem w)} {d : RegOrMem w} {x : Operand w} {r : Reg64} {f live : Live}
     {l : Loc} {c1 x1} (h0 : o.getD d = .reg (.low r w)) (hc : live.cf = false) (ho : live.of = false)
     (hw : isWide w = true) (h1 : fetch lab TD d = some l) (h2 : fetchSrc lab x = some (c1, x1)) {s : XData} {a : AState}
@@ -29,28 +55,7 @@ theorem imul_sim {w : Width} {o : Option (RegOrMem w)} {d : RegOrMem w} {x : Ope
     Sim A lab Rd Wr live (.imul o d x) (c1 ++ l.code ++ [.alu .mul (rw w) (gpr r) (.reg l.reg) x1]) s a := by
   have hd := fetch_ok h1
   have hs := fetchSrc_ok h2
-  have next : ∀ [L : Labels], Agree A lab L → ∀ (Rd Wr : Nat → Prop) (Ex : Std.Rco Int64 → Prop)
-      (post : Kraken.X64.MachineState → Prop) (p : Std.Rco Int64) (next : XData → Effects) (jmp : Int64 → XData → Effects),
-      AllP Rd Wr Ex post (Operation.interp (.imul o d x) p s next jmp) → RmRd A Rd s d ∧ OpRd A Rd s x ∧
-        ∀ y, ∃ st, st = openSt y ((rmVal A s d * opVal A s x).signed != (rmVal A s d).signed * (opVal A s x).signed)
-            ((rmVal A s d * opVal A s x).signed != (rmVal A s d).signed * (opVal A s x).signed) ∧
-          AllP Rd Wr Ex post (next (rmSet A { s with status := st } (.reg (.low r w)) (rmVal A s d * opVal A s x))) := by
-    intro L hL Rd Wr Ex post p next jmp h
-    have fin {α β γ δ : Prop} (h : α ∧ β ∧ γ) (g : γ → δ) : α ∧ β ∧ δ := ⟨h.1, h.2.1, g h.2.2⟩
-    cases o with
-    | none =>
-      simp only [Operation.interp, allP_op hL hs, allP_rm hL hd] at h
-      refine fin h fun h y => ⟨_, rfl, ?_⟩
-      have h0 : d = .reg (.low r w) := h0
-      have e : ∀ v ret, Kraken.X64.MachineData.set s d v p ret = ret (s.setReg (.low r w) v) := by
-        intro v ret; rw [h0]; rfl
-      rw [e] at h
-      exact h y.n y.z false false
-    | some d' =>
-      have h0 : d' = .reg (.low r w) := h0
-      subst h0
-      simp only [Operation.interp, allP_op hL hs, allP_rm hL hd] at h
-      exact fin h fun h y => ⟨_, rfl, h y.n y.z false false⟩
+  have next := @imul_next A lab w o d x r h0 hd hs s
   obtain ⟨L, hL, Ex, post, p, nx, jmp, hx⟩ := hx
   obtain ⟨q1, q2, _⟩ := next hL _ _ _ _ _ _ _ hx
   obtain ⟨a1, k1, k2, k3, k4, k5⟩ := fetchSrc_steps (Wr := Wr) h2 hr q2

@@ -127,7 +127,10 @@ it, `jmp *f` would become `jmp f`, so the `*` goes only where a register or a me
 is about Intel's shadow stack and does not change where the jump goes. -/
 def instruction (l : String) : Option String :=
   let l := l.replace "@PLT" ""
+  -- other names of three moves
   if l == "cltq" then some "movslq %eax, %rax" else
+  if l == "cwtl" then some "movswl %ax, %eax" else
+  if l == "cbtw" then some "movsbw %al, %ax" else
   let word (l : String) : String × String :=
     let w := (l.splitOn " ").headD ""
     (w, (l.drop w.length).trimAscii.toString)
