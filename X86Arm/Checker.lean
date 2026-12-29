@@ -3,7 +3,7 @@ import X86Arm.Joined
 /-!
 # The translation of a text with two entries
 
-`translateText` is what `arm/build.sh` runs on the checker's text, and `translateText_twoStep` is the theorem about it,
+`translateText` is what `build.sh` runs on the checker's text, and `translateText_twoStep` is the theorem about it,
 without a side condition: what it accepts keeps the two-call statement.
 -/
 

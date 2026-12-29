@@ -10,7 +10,7 @@ the x86-64 one: `Started`, `step` and `Exits` of `X86Arm/Bytes/Process.lean`. Re
 
 `soundness_of` proves it of a file `f`, given four things: the release's two-call statement of the checker's text (the
 release proves it), the program that the translator makes of that text, a computation that finds that program in the
-bytes of the file, and the place of the file's segments. That they hold of `arm/bin/doppio-arm` is in `X86ArmTheorem/`.
+bytes of the file, and the place of the file's segments. That they hold of `bin/doppio-arm` is in `X86ArmTheorem/`.
 -/
 
 namespace X86Arm.Release

@@ -1,6 +1,6 @@
-"""test.py: the kernel's checks must refuse a changed binary. Run arm/kernel.sh first.
+"""test.py: the kernel's checks must refuse a changed binary. Run kernel.sh first.
 
-usage: python3 arm/kernel/test.py [N] [SEED]
+usage: python3 kernel/test.py [N] [SEED]
 
 Takes N parts of the program at random (X86ArmBinary/), and for each a binary with one changed bit, at a place drawn at
 random in the bytes of the part. Lean's kernel has to compute that the part's check answers `false` of that binary, and

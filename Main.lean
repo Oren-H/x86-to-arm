@@ -169,7 +169,7 @@ def toFile (b : ByteArray) : Doppio.File :=
 def hex (n : Nat) : String := "".pushn '0' (64 - (Nat.toDigits 16 n).length) ++ String.ofList (Nat.toDigits 16 n)
 
 /-- Does the binary hold the program? These are the computations that `soundness_of` asks for
-(`release/X86ArmRelease/Headline.lean`). The digest is that
+(`X86ArmRelease/Headline.lean`). The digest is that
 of the value that was checked. -/
 def checkBinary (binary : String) (files : List String) : IO UInt32 := do
   let some (_, q) ← program files | return 1

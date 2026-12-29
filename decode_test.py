@@ -5,7 +5,7 @@ For words of every pattern of the upper 11 bits, with fixed and with random lowe
 text, and the assembler must give the same word back. (The printer is Kraken's; a word that comes back has been read
 as the assembler writes it.) And the disassembler must know the word as an instruction. How many words the decoder
 declines is only printed: declining is allowed.
-Needs arm/build.sh to have run. Usage: python3 arm/decode_test.py [WORDS PER PATTERN] [SEED]. About 20 seconds."""
+Needs build.sh to have run. Usage: python3 decode_test.py [WORDS PER PATTERN] [SEED]. About 20 seconds."""
 import collections, os, random, re, subprocess, sys, tempfile
 
 here = os.path.dirname(os.path.abspath(__file__))

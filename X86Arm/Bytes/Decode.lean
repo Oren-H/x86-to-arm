@@ -9,7 +9,7 @@ Kraken's syntax (`Kraken/AArch64/Syntax.lean`).
 **This file is trusted, and nothing proves it.** It is the claim that a processor in the AArch64 state reads these words
 as these instructions. It is written from the encoding tables of the Arm Architecture Reference Manual for A-profile
 (chapter C4, "A64 Instruction Set Encoding", and the pages of the instructions in C6), and is meant to be read against
-them. It does not know the assembly text, the assembler or Kraken's printer. `arm/decode_test.py` compares it with the
+them. It does not know the assembly text, the assembler or Kraken's printer. `decode_test.py` compares it with the
 GNU assembler and disassembler; that is a test and not a proof.
 
 A word that is not in the table is `none`: every instruction that the program does not need, every reserved encoding,

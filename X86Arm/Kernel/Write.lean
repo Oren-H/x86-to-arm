@@ -4,7 +4,7 @@ import X86Arm.Kernel.Annotate
 /-!
 # Writes the theorems that Lean's kernel checks
 
-`x86arm --kernel` (`arm/kernel.sh`) writes one theorem for each part of the program (`Laid.of_code`, `Laid.of_data`), and
+`x86arm --kernel` (`kernel.sh`) writes one theorem for each part of the program (`Laid.of_code`, `Laid.of_data`), and
 then the file that puts them together (`whole`). The parts are the lists that the release's reader of assembly text
 declares (`AsmRead/Read.lean`): the code of a file, in segments of 256 directives when it is longer, and the same for the
 tables. NOTHING HERE IS TRUSTED: a wrong place, a wrong flag or a wrong name gives a file that Lean refuses.
@@ -144,7 +144,7 @@ partial def table (xs : Array (Nat × Nat)) (lo hi : Nat) (top : Bool) (defs : A
     (s!"(.node {k} {e}\n  {l} {r})", defs)
 
 def header (title : String) (imports : List String) : String :=
-  String.join (imports.map (s!"import {·}\n")) ++ s!"\n/-! # {title}\n\nWritten by `arm/kernel.sh`; not to be edited. -/\n\n" ++
+  String.join (imports.map (s!"import {·}\n")) ++ s!"\n/-! # {title}\n\nWritten by `kernel.sh`; not to be edited. -/\n\n" ++
   "namespace X86Arm.Binary\n\nopen X86Arm.Kernel\n\n"
 
 def footer : String := "end X86Arm.Binary\n"

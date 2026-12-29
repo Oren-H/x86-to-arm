@@ -1,6 +1,7 @@
-# The translator from the checker's x86-64 assembly to AArch64, and the proof that it keeps the meaning. A project of
-# its own, apart from the one that proves the release: nothing there imports it. arm/README.md says what is proved.
+# x86-to-arm: a translator from x86-64 assembly to AArch64 assembly, and the proof that it keeps the meaning of a program.
+# README.md says what is proved, CLAUDE.md how to work on it.
 name = "x86arm"
+version = "0.1.0"
 defaultTargets = ["X86Arm", "x86arm"]
 
 # These files are not modules in the sense of Lean's module system; Kraken's are.
@@ -10,43 +11,32 @@ allowNonModules = true
 autoImplicit = false
 relaxedAutoImplicit = false
 
-# The two instruction semantics. The commit is the one that ../lake-manifest.json pins.
+# Doppio, a proof checker in x86-64 assembly: the program that is translated here. From it come the assembly text, the proof
+# about that text, and the definitions that the statements here are written in. It brings Kraken (the semantics of both
+# instruction sets) and con-leche (the specification of the checker) at the commits that it pins itself.
+# The scripts and kernel/CheckerText read its files in .lake/packages/doppio.
 [[require]]
-name = "Kraken"
-git = "https://github.com/AeneasVerif/kraken"
-rev = "f354d1e3462ad3c6d4c8a66fa336ea7d6ed831e0"
+name = "doppio"
+git = "https://github.com/leanprover/doppio"
+rev = "519cff12133ef034313107a7b46c8822be52f905"
 
-# The translator and the proof.
+# The translator and its proof. This needs only a few definitions of Doppio, and nothing of con-leche.
 [[lean_lib]]
 name = "X86Arm"
 globs = ["X86Arm.+"]
 
-# From the release, without its proof: the definitions of the statement about the checker's two calls, and the laws of
-# the assertions about memory in it. The files are the release's own; only their build output lies here.
+# The translation of Doppio, with con-leche's meaning of ACCEPT. X86ArmRelease.Final needs Doppio's whole proof (hours).
 [[lean_lib]]
-name = "ConLecheStatement"
-srcDir = ".."
-globs = ["ConLecheStatement.+"]
+name = "X86ArmRelease"
+globs = ["X86ArmRelease.+"]
 
+# The theorem about the binary bin/doppio-arm. kernel.sh builds it. X86ArmTheorem.Final needs Doppio's whole proof (hours).
 [[lean_lib]]
-name = "X86WP"
-srcDir = ".."
-globs = ["X86WP.Heap.Basic", "X86WP.Heap.Laws", "X86WP.Heap.Bytes"]
+name = "X86ArmTheorem"
+globs = ["X86ArmTheorem.+"]
 
-# From the release: the contract of the system calls, the text of the start code, and what a file and its headers are.
-[[lean_lib]]
-name = "DoppioStart"
-srcDir = ".."
-globs = ["Doppio.Bytes.Sha256", "Doppio.Bytes.Section", "Doppio.Bytes.Labels", "Doppio.Bytes.Decode", "Doppio.Bytes.Walk", "Doppio.Bytes.Fit", "Doppio.Bytes.Fast", "Doppio.Bytes.Sha256Fast", "Doppio.Bytes.FileSha", "Doppio.Statement.Call", "Doppio.Headline.File", "Doppio.Start.Os", "Doppio.Start.OsFacts", "Doppio.Start.Step", "Doppio.Start.Text", "Doppio.Start.CommandLine"]
-
-# The release's reader of assembly text, for check_text.sh.
-[[lean_lib]]
-name = "AsmRead"
-srcDir = ".."
-globs = ["AsmRead.*"]
-leanOptions = { weak.Elab.async = false }
-
-# The checker's text for Lean's kernel, read in parts that a small machine can hold (kernel/CheckerText/Segments.lean).
+# The checker's text for Lean's kernel, read in parts that a small machine can hold (kernel/CheckerText/Segments.lean). Not
+# to be imported together with Doppio's own module of the text (ConLecheX86Text), which declares the same names.
 [[lean_lib]]
 name = "CheckerText"
 srcDir = "kernel"

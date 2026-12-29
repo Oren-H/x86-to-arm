@@ -9,7 +9,7 @@ import Std.Data.HashMap
 when it answers `true`, the file holds the program (`Holds`). `m` says where the labels are; it is only a hint, and a wrong
 one makes the check fail.
 
-`arm/build.sh` runs it, as compiled code, on every binary that it makes (`x86arm --check`). So neither the printer of the
+`build.sh` runs it, as compiled code, on every binary that it makes (`x86arm --check`). So neither the printer of the
 assembly text nor the assembler nor the linker has to be trusted. What such a run does not give is a theorem: Lean's
 kernel has not computed `check` on the binary, the compiled program has.
 -/

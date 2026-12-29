@@ -1,25 +1,25 @@
 """bytes.py: the bytes of doppio-arm as Lean data, and its SHA-256 as theorems for Lean's kernel.
 
-usage: python3 -I -B arm/kernel/bytes.py BINARY OUT
+usage: python3 -I -B kernel/bytes.py BINARY OUT
 
 Writes into the folder OUT: Rows0.lean to Rows5.lean (1024 bytes to a number, 64 numbers to a row), Data.lean (the value
 `X86Arm.Binary.file`, its four loaded segments and what the parts need of them) and Sha.lean (`file_sha256`). NOTHING THAT
 IT WRITES IS TRUSTED: `file_sha256` has Lean's kernel compute the SHA-256 of the bytes written here. The witnesses are made by
-the release's own sha_witness.py.
+Doppio's own sha_witness.py.
 """
 import hashlib
 import os
 import struct
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../checker/maker"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../.lake/packages/doppio/checker/maker"))
 import sha_witness  # noqa: E402
 
 CHUNK, CHUNKS, FILES, SHA_PART = 1024, 64, 6, 1536
 
 
 def lean(title, imports, body, namespace="X86Arm.Binary"):
-    return "".join("import %s\n" % m for m in imports) + "\n/-! # %s\n\nWritten by `arm/kernel.sh`; not to be edited. -/\n\n" \
+    return "".join("import %s\n" % m for m in imports) + "\n/-! # %s\n\nWritten by `kernel.sh`; not to be edited. -/\n\n" \
         "namespace %s\n\n%s\nend %s\n" % (title, namespace, body, namespace)
 
 
@@ -45,7 +45,7 @@ def main(binary, out):
         kind, flags, offset, addr, _, filesz, memsz, _ = struct.unpack_from("<IIQQQQQQ", data, phoff + i * size)
         if kind == 1:
             segments.append((kind, flags, offset, addr, filesz, memsz))
-    body = "/-- **The program file `arm/bin/doppio-arm`**: every byte of it. -/\ndef file : Doppio.File where\n  size := %d\n  rows := [%s]\n\n" % (
+    body = "/-- **The program file `bin/doppio-arm`**: every byte of it. -/\ndef file : Doppio.File where\n  size := %d\n  rows := [%s]\n\n" % (
         len(data), ",\n    ".join(", ".join("row%d" % j for j in range(i, min(i + 8, len(rows)))) for i in range(0, len(rows), 8)))
     body += "/-- Every number of the file is a number of 1024 bytes. -/\ntheorem file_wf : file.WF := Doppio.File.wf_of_ok (by decide +kernel)\n\n"
     for k, g in enumerate(segments):

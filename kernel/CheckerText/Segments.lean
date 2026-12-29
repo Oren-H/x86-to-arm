@@ -27,7 +27,7 @@ meta def pinSegments : Nat := 270
 /-- The labels and the data lines of the file. The first line is its only alignment. -/
 meta def pinItems : CommandElabM (System.FilePath × ByteArray × Array String) := do
   let some dir := (System.FilePath.mk (← getFileName)).parent | throwError "no folder for {← getFileName}"
-  let path := dir / "../../../checker/asm/pn_data.s"
+  let path := dir / "../../.lake/packages/doppio/checker/asm/pn_data.s"
   let bytes ← AsmRead.readBytes path
   let some text := String.fromUTF8? bytes | throwError "{path}: not UTF-8"
   let mut items := #[]

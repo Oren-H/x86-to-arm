@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""arm/test.py FOLDER [--emu qemu-aarch64] : run arm/bin/doppio-arm and checker/bin/doppio on every .ndjson file of
+"""test.py FOLDER [--emu qemu-aarch64] : run bin/doppio-arm and Doppio's own x86-64 binary on every .ndjson file of
 FOLDER and compare the exit status and the output. On an AArch64 machine give --emu ''. A test, not a proof."""
 import argparse, concurrent.futures, os, pathlib, subprocess, sys
 
@@ -21,7 +21,7 @@ def run(cmd):
 
 
 def one(f):
-    return f, run([here.parent / "checker/bin/doppio", f]), run([*a.emu.split(), here / "bin/doppio-arm", f])
+    return f, run([here / ".lake/packages/doppio/checker/bin/doppio", f]), run([*a.emu.split(), here / "bin/doppio-arm", f])
 
 
 if not files:
