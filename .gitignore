@@ -1,4 +1,2 @@
 .lake/
-out/
-bin/
-kernel/X86ArmBinary/
+__pycache__/

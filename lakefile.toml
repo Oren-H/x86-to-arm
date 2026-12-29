@@ -11,43 +11,16 @@ allowNonModules = true
 autoImplicit = false
 relaxedAutoImplicit = false
 
-# Doppio, a proof checker in x86-64 assembly: the program that is translated here. From it come the assembly text, the proof
-# about that text, and the definitions that the statements here are written in. It brings Kraken (the semantics of both
-# instruction sets) and con-leche (the specification of the checker) at the commits that it pins itself.
-# The scripts and kernel/CheckerText read its files in .lake/packages/doppio.
+# The semantics of both instruction sets, a parser and a printer.
 [[require]]
-name = "doppio"
-git = "https://github.com/leanprover/doppio"
-rev = "519cff12133ef034313107a7b46c8822be52f905"
+name = "Kraken"
+git = "https://github.com/AeneasVerif/kraken"
+rev = "f354d1e3462ad3c6d4c8a66fa336ea7d6ed831e0"
 
-# The translator and its proof. This needs only a few definitions of Doppio, and nothing of con-leche.
+# The translator and its proof.
 [[lean_lib]]
 name = "X86Arm"
 globs = ["X86Arm.+"]
-
-# The translation of Doppio, with con-leche's meaning of ACCEPT. X86ArmRelease.Final needs Doppio's whole proof (hours).
-[[lean_lib]]
-name = "X86ArmRelease"
-globs = ["X86ArmRelease.+"]
-
-# The theorem about the binary bin/doppio-arm. kernel.sh builds it. X86ArmTheorem.Final needs Doppio's whole proof (hours).
-[[lean_lib]]
-name = "X86ArmTheorem"
-globs = ["X86ArmTheorem.+"]
-
-# The checker's text for Lean's kernel, read in parts that a small machine can hold (kernel/CheckerText/Segments.lean). Not
-# to be imported together with Doppio's own module of the text (ConLecheX86Text), which declares the same names.
-[[lean_lib]]
-name = "CheckerText"
-srcDir = "kernel"
-globs = ["CheckerText.+"]
-leanOptions = { weak.Elab.async = false }
-
-# The binary and its program as theorems for Lean's kernel. kernel.sh writes the files; they are not tracked by git.
-[[lean_lib]]
-name = "X86ArmBinary"
-srcDir = "kernel"
-globs = ["X86ArmBinary.+"]
 
 # The program: reads assembly files, writes assembly files. Not trusted.
 [[lean_exe]]

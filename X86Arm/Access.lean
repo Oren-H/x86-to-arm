@@ -3,8 +3,7 @@ import Kraken.OmniSemantics
 /-!
 # Runs with checked accesses, for both instruction sets
 
-`AllP` is Kraken's `Effects.All` with every access request checked. The checker's theorem uses the same definition for
-x86-64 (`V2.AllP`, `ConLecheStatement/TwoCalls.lean`); here it is over the data of either machine.
+`AllP` is Kraken's `Effects.All` with every access request checked, over the data of either machine.
 -/
 
 namespace X86Arm

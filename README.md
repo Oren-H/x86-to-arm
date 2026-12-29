@@ -6,102 +6,122 @@ translation keeps the meaning of the program.
 The point of the proof: whatever has been proved about an x86-64 program carries over to its ARM translation. You do not
 have to prove the program again, and you do not have to trust the translator.
 
+```bash
+./x86arm FILE.s ... [-o OUT.s]
+```
+
 ## Status
 
 | Part | Status |
 |---|---|
-| The translator, `translate` | works, for the instructions listed below; it refuses everything else |
-| Its proof, `translate_sound` | **proved** for every program that it accepts, by Lean's kernel, with the usual three axioms and no `sorry` |
-| First use: [Doppio](https://github.com/leanprover/doppio), a verified Lean proof checker in x86-64 assembly | translated as a whole, start code and system calls included, to `bin/doppio-arm`. **There is a theorem about the bytes of that file** (`doppio_arm_sound`) |
-| Use on other programs | **not yet from the command line.** `x86arm` reads assembly in the form that Doppio's files have, and always adds Doppio's start code. In Lean, `translate` and its theorem take any program |
-| Run on real ARM hardware | not done, only under `qemu-aarch64` |
+| The translation, `translate` | works, for the instructions listed below; it refuses everything else |
+| Its proof, `translate_sound` and `translateProgram_returns` | **proved** for every program that it accepts, checked by Lean, with the usual three axioms and no `sorry` |
+| The command line, `x86arm` | works on GNU assembly with AT&T operands, also on what gcc writes with the options below. Reading and printing assembly text is tested, **not proved** |
+| Real ARM hardware | not tried; tested under `qemu-aarch64` |
 
-The code comes from the folder `arm/` of `Oren-H/multithreaded-doppio`, at commit `9a07eb77`. It was written there to port
-Doppio to ARM.
+The largest program it has translated is the checker of [Doppio](https://github.com/leanprover/doppio), 449 files with
+626 thousand directives, in about a minute.
 
 ## What is proved
 
-**About the translator** (`X86Arm/Program.lean`). Let `translate` turn an x86-64 program into an AArch64 program. Start
-both at the same label with the same registers and memory. If the x86-64 program, on every path, runs without a fault and
-reaches a state with some property, then so does the AArch64 program, touching no other memory. `translate_returns` is the
-version for a function call. The exact statement has one twist, two placements of the x86-64 program in memory;
-[`PROOF.md`](PROOF.md) explains it.
+`translateProgram_returns` in [`X86Arm/WholeProgram.lean`](X86Arm/WholeProgram.lean), about the function that the command
+line runs. Call a function of the x86-64 program and the same one of the AArch64 program, with the same registers and
+memory. If the x86-64 call, on every path, returns without a fault, and its result has some property, then the AArch64
+call returns as well, its result has the same property, and it touches no other memory.
 
-**About Doppio** (`X86ArmTheorem/Final.lean`). Every run of `bin/doppio-arm` comes to its end, and exits with 0 only for a
-file that [con-leche](https://github.com/leanprover/con-leche), Doppio's specification, accepts. This is about the bytes
-of the finished file, so the printer, the assembler and the linker need no trust either. It holds for the file with the
-SHA-256 `105c20dc77386869042ccac8e9c55ed018a51e3e53a44c1ffd850c4ea1b1eea8` and for no other.
+The exact statement has one twist, two placements of the x86-64 program in memory; [`PROOF.md`](PROOF.md) explains it.
 
-**What you still have to trust**: the semantics of the two instruction sets in
-[Kraken](https://github.com/AeneasVerif/kraken); Lean's kernel; and, for the theorem about the binary, a decoder and a
-contract of Linux on ARM that are written here and that nobody else has reviewed. The proof covers one thread. The list is
-in [`PROOF.md`](PROOF.md#what-is-taken-for-granted).
+**What you still have to trust:**
+
+- the semantics of both instruction sets in [Kraken](https://github.com/AeneasVerif/kraken), and Lean's kernel;
+- `Main.lean`, which reads and prints assembly text, and the assembler and linker after it;
+- `runtime/x86_call.s`, if you call the translated functions through it.
+
+The proof covers one thread, and memory that nobody else writes.
+
+## Getting started
+
+You need [elan](https://github.com/leanprover/elan), which installs the right Lean by itself. For the example and the
+tests, also `gcc`, `gcc-aarch64-linux-gnu`, `libc6-dev-arm64-cross` and `qemu-user`. The first run builds the translator,
+in a minute or two.
+
+```bash
+cat > gcd.c <<'END'
+unsigned long gcd(unsigned long a, unsigned long b) { while (b) { unsigned long t = a % b; a = b; b = t; } return a; }
+END
+cat > main.c <<'END'
+#include <stdint.h>
+#include <stdio.h>
+uint64_t x86_call(void *f, void *stack_top, const uint64_t args[6]);
+extern void gcd(void);
+static _Alignas(16) char stack[65536];
+int main(void) { printf("%lu\n", x86_call(gcd, stack + sizeof stack, (uint64_t[6]){84, 36})); }
+END
+
+gcc -S -O2 -fpie -mgeneral-regs-only -fcf-protection=none -fno-asynchronous-unwind-tables -fno-jump-tables \
+    -fno-stack-protector gcd.c -o gcd.s
+./x86arm gcd.s -o gcd-arm.s
+aarch64-linux-gnu-gcc -static main.c gcd-arm.s runtime/x86_call.s -o gcd
+qemu-aarch64 ./gcd        # 12
+```
+
+**Calling translated code.** It keeps x86-64's calling convention, on ARM registers: `rax`, `rcx`, `rdx`, `rbx`, `rsp`,
+`rbp`, `rsi`, `rdi`, `r8` to `r15` are `x0` to `x15`, in this order, and the return address lies on the stack at `x4`. So
+ARM code cannot call it directly. `x86_call` does the change, with a stack of its own for the translated code.
 
 ## What it translates
 
-64-bit code with general-purpose registers:
-
-- `mov`, `movzx` (from 8 and 16 bits), `movsxd` (32 to 64 bits), `lea`, `push`, `pop`, `xchg`, `bswap`, `setcc`, `cmovcc`
+- `mov`, `movzx` (from 8 and 16 bits), `movslq`, `lea`, `push`, `pop`, `xchg`, `bswap`, `setcc`, `cmovcc`
 - `add`, `sub`, `adc`, `sbb`, `inc`, `dec`, `neg`, `not`, `and`, `or`, `xor`, `cmp`, `test`, `shl`, `shr`, `sar`
-- `imul` with a register as its result, 64-bit `mul`, 32- and 64-bit `div`, `bsr`
-- `jmp` and `jcc` to a label, `call` of a label, `ret`, and data
+- `imul` with a register as its result, 64-bit `mul`, 32- and 64-bit `div` by a register (the 64-bit one becomes 450
+  instructions, as ARM cannot divide 128 bits by 64), `bsr`
+- `jmp` and `jcc` to a label, `call` of a label, `ret`
+- numbers and strings in `.rodata` and `.data`, zeros in `.bss`
 
 Many of these only in some widths, or only where certain flags are not used afterwards. `trOp` and `trDir` in
 [`X86Arm/Translate.lean`](X86Arm/Translate.lean) are the exact list.
 
-Not translated: SSE and AVX, jumps and calls through a register or memory, the parity flag, the registers `ah` to `dh`,
-signed division, rotations, atomic instructions. A program that contains one of these is refused as a whole, never
-translated wrongly.
+Not translated: SSE and AVX, jumps and calls through a register or memory, absolute addresses (use `%rip`), addresses as
+data, the parity flag, the registers `ah` to `dh`, signed division, rotations, atomic instructions, system calls. All
+functions that are called have to be in the files given. A program that contains something else is refused as a whole,
+with the file and the line.
 
-## Getting started
-
-You need [elan](https://github.com/leanprover/elan) (it installs the right Lean by itself) and, unless you are on an ARM
-machine, `binutils-aarch64-linux-gnu` and `qemu-user`. The build downloads Doppio, con-leche and Kraken, about 330 MB.
+## Tests
 
 ```bash
-lake build                      # the translator and its proof
-bash build.sh                   # translate Doppio, assemble and link it, check the bytes: bin/doppio-arm
-qemu-aarch64 bin/doppio-arm FILE.ndjson      # run it on a Lean export
+python3 tests/run.py      # 10 seconds
 ```
 
-Tests and larger checks:
-
-```bash
-python3 decode_test.py          # compare the ARM decoder with the GNU assembler
-python3 test.py FOLDER          # compare doppio-arm with Doppio on every .ndjson file of FOLDER; on ARM give --emu ''
-bash check_text.sh              # is the translated text the one that Doppio's theorem is about?
-bash kernel.sh                  # Lean's kernel checks that doppio-arm holds the translation; 16 GB of memory
-python3 kernel/test.py          # and refuses binaries with a changed bit
-bash kernel.sh --theorem        # the theorem about doppio-arm, with Doppio's own theorem as its premise
-bash kernel.sh --release        # the same without a premise: builds Doppio's whole proof, about 7 hours and 32 GB of swap
-```
+calls 16 functions, compiled and hand-written, 24 thousand times, on x86-64 and translated under qemu, and compares the
+answers. It also checks that the programs in `tests/refused/` are refused.
 
 ## What is where
 
 | Path | Content |
 |---|---|
-| `X86Arm/` | the translator (`Translate.lean`), its proof (`Program.lean` and what it imports), whole processes, the bytes of a program file (`Bytes/`), the check by Lean's kernel (`Kernel/`) |
-| `X86ArmRelease/` | the same for Doppio, with con-leche's meaning of "accept" |
-| `X86ArmTheorem/` | the theorem about the file `bin/doppio-arm` |
-| `Main.lean` | the command-line program `x86arm` |
-| `kernel/`, `start/` | the generator of the kernel's check, the linker script |
-| [`PROOF.md`](PROOF.md) | how the translation works, every theorem, what is trusted, what is tested |
-
-Doppio itself is not copied here. Lake fetches it at a fixed commit, and the scripts read its files in
-`.lake/packages/doppio`.
+| `X86Arm/Translate.lean` | the translator |
+| `X86Arm/Program.lean`, `X86Arm/WholeProgram.lean` | the main theorems; the other files in `X86Arm/` lead up to them |
+| `Main.lean`, `x86arm` | the command line |
+| `runtime/x86_call.s` | calls a translated function from ARM code |
+| [`PROOF.md`](PROOF.md) | how the translation and the proof work |
 
 ## Where this could go
 
 None of this is started.
 
-1. **Set the translator free of Doppio.** The core of the proof (up to `Program.lean`) uses Doppio only through one import
-   of `X86Arm/Statement.lean`. Splitting that file would give a library that depends on Kraken
-   alone. A trial copy, with only the first part of that file, compiled, `translate_sound` included.
-2. **A command line for any program**: read an assembly file, translate it, print it, without Doppio's start code.
-3. **More instructions**, the ones listed above as missing, each with its proof.
+1. **More instructions**, each with its proof: jumps through tables, signed division and rotations would help most with
+   compiled code.
+2. **A theorem about the bytes of the finished file**, so that the printer, the assembler and the linker need no trust.
+   This exists for one program, the Doppio port (below), but is written with Doppio's definitions.
+3. **System calls**, also there.
 4. **A run on real ARM hardware**, and measurements of speed.
-5. **A second look at what is trusted**: the decoder and the contract of Linux on ARM.
+
+## Where it comes from
+
+This was written to port Doppio, a verified proof checker in x86-64 assembly, to ARM. That port is in the folder `arm/` of
+`Oren-H/multithreaded-doppio`, with a theorem about the bytes of the ARM binary. It has its own copy of the translator. The
+first commits here still contain the whole port.
 
 ## Licence
 
-Apache License 2.0 (`LICENSE`), as Doppio, on whose definitions and text parts of this code build.
+Apache License 2.0 (`LICENSE`).

@@ -1,258 +1,285 @@
-import X86Arm.Bytes.Check
-import X86Arm.Process
-import X86Arm.Kernel.Write
-import Doppio.Start.Text
-import AsmRead.Dump
+import X86Arm.Annotate
+import X86Arm.WholeProgram
 import Kraken.X64.Parser
 import Kraken.X64.LabelSet
 import Kraken.AArch64.Print
 
 /-!
-# `x86arm`: translate the checker's assembly files
+# `x86arm`: translate x86-64 assembly files to AArch64
 
-    x86arm --whole OUT.s FILE.s ...
+    x86arm FILE.s ... [-o OUT.s]
 
-takes the files as the checker's text (all code, then the read-only data), runs `translateWhole` on it with the start
-code as `Doppio/Start/Text.lean` has it, and writes the result: ONE program with the start code, the system calls and
-the checker. That is the program of which `process_arm` speaks. The checker's text is read in the form that the
-release's theorem has it in (`AsmRead/Read.lean`); `check_text.sh` compares the two.
+reads the files (GNU syntax, AT&T operands) as ONE program, runs `translateProgram` on it and prints the answer as
+assembly text for the GNU assembler. The labels that a `.globl` names are the entries of
+`translateProgram_returns` (`X86Arm/WholeProgram.lean`).
 
-    x86arm --check BINARY FILE.s ...
+The program of that theorem is the code of all files, then `.rodata`, `.data` and `.bss`, with an `.align` between each
+two, for which a placement may take any size. Two things are left out of it: alignments inside the code, which only move
+it, and symbol types and sizes.
 
-translates the files again and computes whether the linked binary holds that program (`X86Arm/Bytes/Check.lean`).
-`--check-changed BINARY N SEED FILE.s ...` tests that computation on `N` binaries with one changed bit.
-
-    x86arm --kernel OUT BINARY TEXT BLOCK MODULES FILE.s ...
-
-writes Lean files into the folder OUT: the same computation in parts, each a theorem for Lean's kernel (`kernel.sh`).
-
-    x86arm --text OUT FILE.s ...
-
-writes the directives of the checker that `--whole` translates, one a line.
-
-The live flags that this program finds are an annotation that `translateWhole` checks. The reading and the printing of
-assembly text are outside the theorem.
+Reading, printing and this whole file are outside the theorem. The live flags that `analyse` finds are not: they are an
+annotation that `translateProgram` checks.
 -/
 
 open X86Arm
-open ConLecheX86.Text
 
-def showDir : ADir → String
-  -- GNU as reads `adr x30, #12` as an absolute address
-  | .instr ⟨.W64, .ADR _ (.int64 12)⟩ => "adr x30, .+12"
-  | d => if d == svc then ".inst 0xd4000001" else toString d
+/-- A line of the input, for messages. -/
+structure Src where
+  file : String
+  line : Nat
+  text : String
 
-/-- Kraken's parser, in parts: its recursion is as deep as its text is long. -/
-def parseLines (src : Array String) : IO (List XDir) := do
-  let mut prog : Array XDir := #[]
-  for k in [0:src.size / 1000 + 1] do
-    let part := src.extract (1000 * k) (1000 * (k + 1))
-    -- the parser refuses a text of labels only
-    if part.all (·.trimAscii.toString.endsWith ":") then
-      prog := prog ++ part.map fun l => .label (l.trimAscii.toString.dropEnd 1).toString
-    else
-      prog := prog ++ (← Kraken.X64.Parser.parse ("\n".intercalate part.toList)).toArray
-  if prog.size != src.size then throw (.userError s!"{src.size} lines and {prog.size} directives")
-  return prog.toList
+def Src.fail {α} (s : Src) (m : String) : IO α := throw (.userError s!"{s.file}:{s.line}: {m}: {s.text}")
+
+/-- The four sections, in the order in which the program has them. -/
+inductive Sec | text | rodata | data | bss
+  deriving DecidableEq, Inhabited
+
+/-- A directive, or the text of an instruction that is not parsed yet. -/
+inductive Item
+  | dir (d : XDir)
+  | ins (s : String)
+
+structure Input where
+  text : Array (Src × Item) := #[]
+  rodata : Array (Src × Item) := #[]
+  data : Array (Src × Item) := #[]
+  bss : Array (Src × Item) := #[]
+  globals : Array String := #[]
+
+def Input.push (i : Input) (x : Src × Item) : Sec → Input
+  | .text => { i with text := i.text.push x }
+  | .rodata => { i with rodata := i.rodata.push x }
+  | .data => { i with data := i.data.push x }
+  | .bss => { i with bss := i.bss.push x }
+
+/-! ## Reading -/
+
+/-- The line without its comment. A `#` inside a string is none. -/
+def uncomment (l : String) : String := Id.run do
+  let mut out := ""
+  let mut quoted := false
+  let mut escaped := false
+  for c in l.toList do
+    if c == '#' && !quoted then break
+    if escaped then escaped := false
+    else if c == '\\' then escaped := true
+    else if c == '"' then quoted := !quoted
+    out := out.push (if c == '\t' then ' ' else c)
+  return out.trimAscii.toString
 
 def number (s : String) : Option Int :=
-  if s.startsWith "0x" then
-    let ds := (s.drop 2).toString.toLower.toList
-    if ds.isEmpty then none else ds.foldlM (init := (0 : Int)) fun n c =>
-      if c.isDigit then some (16 * n + (c.toNat - '0'.toNat : Nat))
-      else if 'a' ≤ c && c ≤ 'f' then some (16 * n + (c.toNat - 'a'.toNat + 10 : Nat)) else none
-  else s.toInt?
+  let (neg, s) := if s.startsWith "-" then (true, (s.drop 1).toString) else (false, s)
+  let (base, ds) := if s.startsWith "0x" then (16, (s.drop 2).toString.toLower.toList) else (10, s.toList)
+  -- a leading 0 is an octal number for the assembler
+  if ds.isEmpty || (base == 10 && ds.length > 1 && ds.head? == some '0') then none else
+  (ds.foldlM (init := (0 : Nat)) fun (n : Nat) (c : Char) =>
+    if c.isDigit then some (base * n + (c.toNat - '0'.toNat))
+    else if base == 16 && 'a' ≤ c && c ≤ 'f' then some (base * n + (c.toNat - 'a'.toNat + 10)) else none).map
+    fun n => if neg then -(n : Int) else n
 
-/-- A data directive of one number. -/
-def dataWord (l : String) : Option XDir := do
-  let ws := (l.replace "\t" " ").splitOn " " |>.filter (· != "")
-  let [d, v] := ws | none
-  let n ← match d with | ".quad" => some 8 | ".long" => some 4 | ".short" => some 2 | ".byte" => some 1 | _ => none
-  return .word n (.int64 (.ofInt (← number v)))
+/-- The bytes of a string constant. An escape that is not known is an error. -/
+def stringBytes (s : String) : Option ByteArray :=
+  let rec go : List Char → ByteArray → Option ByteArray
+    | ['"'], out => some out
+    | '\\' :: a :: rest, out =>
+      match a with
+      | 'n' => go rest (out.push 10) | 't' => go rest (out.push 9) | 'r' => go rest (out.push 13)
+      | 'b' => go rest (out.push 8) | 'f' => go rest (out.push 12)
+      | '\\' => go rest (out.push 92) | '"' => go rest (out.push 34)
+      | a =>
+        -- up to three octal digits
+        let oct (c : Char) : Option Nat := if '0' ≤ c && c ≤ '7' then some (c.toNat - '0'.toNat) else none
+        match oct a, rest with
+        | some x, b :: c :: rest' =>
+          match oct b, oct c with
+          | some y, some z => if 64 * x + 8 * y + z < 256 then go rest' (out.push (64 * x + 8 * y + z).toUInt8) else none
+          | some y, none => go (c :: rest') (out.push (8 * x + y).toUInt8)
+          | none, _ => go (b :: c :: rest') (out.push x.toUInt8)
+        | some x, rest => go rest (out.push x.toUInt8)
+        | none, _ => none
+    | '"' :: _, _ | [], _ => none
+    | c :: rest, out => go rest (out ++ c.toString.toUTF8)
+  match s.toList with
+  | '"' :: rest => go rest .empty
+  | _ => none
 
-/-- The code and the read-only data of one file. A line that is not known is an error. -/
-def readFile (f : String) : IO (Array XDir × Array XDir) := do
-  let mut code : Array String := #[]
-  let mut ro : Array XDir := #[]
-  let mut inCode := true
-  for l in ← IO.FS.lines f do
-    let l := (((l.splitOn "#").headD "").trimAscii).toString
-    let w := (((l.replace "\t" " ").splitOn " ").headD "")
-    if l.isEmpty || [".globl", ".type", ".size"].contains w then continue
-    else if l == ".text" then inCode := true
-    else if l == ".section .rodata" then inCode := false
-    else if inCode then
-      if l.startsWith "." && !l.endsWith ":" then throw (.userError s!"{f}: {l}")
-      code := code.push l
-    else if l.endsWith ":" then ro := ro.push (.label (l.dropEnd 1).toString)
-    else if l == ".p2align 3" then ro := ro.push (.align 8 none)
-    else match dataWord l with
-      | some d => ro := ro.push d
-      | none => throw (.userError s!"{f}: {l}")
-  try return ((← parseLines code).toArray, ro)
-  catch e => throw (.userError s!"{f}: {e}")
+/-- The bytes of a data word. -/
+def wordSize : String → Option Nat
+  | ".quad" | ".8byte" => some 8
+  | ".long" | ".int" | ".4byte" => some 4
+  | ".short" | ".value" | ".word" | ".2byte" => some 2
+  | ".byte" => some 1
+  | _ => none
 
-/-- Each alignment as the zero bytes that it takes when the data starts at a multiple of 8. -/
-def padded (ro : Array XDir) : Array XDir := Id.run do
-  let mut out := #[]
-  let mut off := 0
-  for d in ro do
-    match d with
-    | .align a none =>
-      let n := (a - off % a) % a
-      if n > 0 then out := out.push (.byteArray ⟨Array.replicate n 0⟩)
-      off := off + n
-    | .word n _ => out := out.push d; off := off + n
-    | d => out := out.push d
+/-- The section of that name. `none`: notes for the linker and the debugger. -/
+def section? (s : Src) (name : String) : IO (Option Sec) := do
+  let is (n : String) := name == n || name.startsWith (n ++ ".")
+  if is ".text" then return some .text
+  if is ".rodata" then return some .rodata
+  if is ".data" then return some .data
+  if is ".bss" then return some .bss
+  if is ".note" || is ".comment" then return none
+  s.fail "this section is not known"
+
+/-- The parts of a line: its labels, and what follows them. -/
+partial def splitLabels (l : String) (labels : List String := []) : List String × String :=
+  match l.splitOn ":" with
+  | a :: b :: rest =>
+    if !a.isEmpty && a.all fun c => c.isAlphanum || c == '_' || c == '.' || c == '$' then
+      splitLabels ((":".intercalate (b :: rest)).trimAscii.toString) (labels ++ [a])
+    else (labels, l)
+  | _ => (labels, l)
+
+def readFile (file : String) (init : Input) : IO Input := do
+  let mut out := init
+  let mut sec := some Sec.text
+  let mut n := 0
+  for raw in ← IO.FS.lines file do
+    n := n + 1
+    let line := uncomment raw
+    let s : Src := ⟨file, n, line⟩
+    let (labels, l) := splitLabels line
+    if let some k := sec then
+      for x in labels do out := out.push (s, .dir (.label x)) k
+    if l.isEmpty then continue
+    let w := (l.splitOn " ").headD ""
+    let rest := (l.drop w.length).trimAscii.toString
+    let args := (rest.splitOn ",").map (·.trimAscii.toString)
+    if !w.startsWith "." then
+      match sec with
+      | some .text => out := out.push (s, .ins (if l == "cltq" then "movslq %eax, %rax" else l.replace "@PLT" "")) .text
+      | none => continue
+      | _ => s.fail "an instruction outside .text"
+      continue
+    if [".file", ".ident", ".type", ".size", ".local"].contains w || w.startsWith ".cfi_" then continue
+    if w == ".globl" || w == ".global" then out := { out with globals := out.globals ++ args.toArray }; continue
+    if [".text", ".data", ".bss"].contains w && rest.isEmpty then sec ← section? s w; continue
+    if w == ".section" then sec ← section? s (args.headD ""); continue
+    let some k := sec | continue
+    if [".align", ".balign", ".p2align"].contains w then
+      let some (.ofNat a) := number (args.headD "") | s.fail "not a number"
+      if w == ".p2align" && a > 16 then s.fail "this alignment is not supported"
+      let a := if w == ".p2align" then 2 ^ a else a
+      if a == 0 || a > 65536 then s.fail "this alignment is not supported"
+      if k != .text then out := out.push (s, .dir (.align a none)) k
+      continue
+    if k == .text then s.fail "not supported in the code"
+    if let some b := wordSize w then
+      for x in args do
+        let some v := number x | s.fail "a data word has to be a number"
+        unless -(2 ^ (8 * b - 1) : Int) ≤ v && v < 2 ^ (8 * b) do s.fail "the number is too large"
+        out := out.push (s, .dir (.word b (.int64 (.ofInt v)))) k
+    else if [".zero", ".skip", ".space"].contains w then
+      let [some (.ofNat z)] := args.map number | s.fail "not a number"
+      out := out.push (s, .dir (.byteArray ⟨Array.replicate z 0⟩)) k
+    else if [".string", ".asciz", ".ascii"].contains w then
+      let some b := stringBytes rest | s.fail "this string is not supported"
+      out := out.push (s, .dir (.byteArray (if w == ".ascii" then b else b.push 0))) k
+    else s.fail "not supported"
   return out
 
-/-- The program as assembly text. Its three gaps are the changes of section, in this order; `start/link.ld` keeps it. -/
-def showProgram (q : AProg) : Array String × List String :=
-  q.foldl (init := (#[".globl _arm_start", ".section .start.text,\"ax\""],
-      [".section .start.rodata,\"a\"", ".section .checker.text,\"ax\"", ".section .checker.rodata,\"a\""]))
-    fun (out, parts) a =>
-      match a, parts with
-      | .label l, _ => (out.push s!"{l}:", parts)
-      | .align a none, _ => if a == gapDir then (out.push (parts.headD ".error \"gap\""), parts.drop 1)
-        else (out.push s!"    .balign {a}", parts)
-      | a, _ => (out.push ("    " ++ showDir a), parts)
+/-- Kraken's parser on the instructions, in parts: its recursion is as deep as its text is long. -/
+def parse (items : Array (Src × Item)) : IO (Array (Src × XDir)) := do
+  let ins := items.filterMap fun (s, i) => match i with | .ins t => some (s, t) | .dir _ => none
+  let mut ds : Array XDir := #[]
+  for k in [0:(ins.size + 999) / 1000] do
+    let part := ins.extract (1000 * k) (1000 * (k + 1))
+    let r ← (Kraken.X64.Parser.parse ("\n".intercalate (part.map (·.2)).toList)).toBaseIO
+    match r with
+    | .ok p => if p.length == part.size then ds := ds ++ p.toArray; continue
+    | .error _ => pure ()
+    -- which line is it?
+    for (s, t) in part do
+      match ← (Kraken.X64.Parser.parse t).toBaseIO with
+      | .ok [d] => ds := ds.push d
+      | _ => s.fail "this instruction is not known"
+  let mut out := #[]
+  let mut k := 0
+  for (s, i) in items do
+    match i with
+    | .dir d => out := out.push (s, d)
+    | .ins _ =>
+      let some d := ds[k]? | s.fail "lost by the parser"
+      out := out.push (s, d)
+      k := k + 1
+  return out
 
-/-- The checker's text: its code and its read-only data. -/
-def readText (files : List String) : IO (XProg × XProg) := do
-  -- the first call loads the parser's tables, which may not happen twice at once
-  discard <| parseLines #["nop"]
-  let tasks ← files.mapM fun f => IO.asTask (readFile f)
-  let parts ← tasks.mapM fun t => IO.ofExcept t.get
-  return (((parts.map (·.1)).foldl (· ++ ·) #[]).toList, (padded ((parts.map (·.2)).foldl (· ++ ·) #[])).toList)
+/-! ## Printing -/
 
-/-- One line for each directive, for `check_text.sh`. -/
-def writeText (out : String) (code ro : XProg) : IO Unit := do
-  let h ← IO.FS.Handle.mk out .write
-  for (part, p) in [("code", code), ("rodata", ro)] do
-    for d in p do h.putStrLn s!"{part}\t{AsmRead.directiveLine d}{AsmRead.extraCol d}"
+def showDir : ADir → String
+  -- the assembler reads `adr x30, #12` as an absolute address
+  | .instr ⟨.W64, .ADR _ (.int64 12)⟩ => "    adr x30, .+12"
+  | .label l => s!"{l}:"
+  | .align a none => s!"    .balign {a}"
+  | .byteArray b => if b.data.all (· == 0) then s!"    .zero {b.size}" else "    " ++ toString (.byteArray b : ADir)
+  | d => "    " ++ toString d
 
-/-- The program that the theorem speaks of: `translateWhole` of the release's start code and the text of `files`. -/
-def program (files : List String) : IO (Option (Nat × AProg)) := do
-  let (code, ro) ← readText files
-  let p := (Start.code ++ restText Start.rodata code ro).toArray
+def showPart (head : String) (kind : String) (globals : Array String) (ds : List ADir) : Array String :=
+  ds.foldl (init := #[head]) fun out d =>
+    match d with
+    | .label l => (if globals.contains l then out ++ #[s!"    .globl {l}", s!"    .type {l}, %{kind}"] else out).push (showDir d)
+    | d => out.push (showDir d)
+
+/-! ## The program -/
+
+def translateFiles (files : List String) : IO (Array String) := do
+  let mut input : Input := {}
+  for f in files do input ← readFile f input
+  let gap : Src × XDir := (⟨"", 0, ""⟩, .align 4096 none)
+  let code ← parse input.text
+  let data ← [input.rodata, input.data, input.bss].mapM parse
+  let all := data.foldl (init := code) fun p d => (p.push gap) ++ d
+  let p := all.map (·.2)
+  -- the labels: each one there, and once
+  let mut seen : Std.HashMap String Unit := {}
+  for (s, d) in all do
+    if let .label l := d then
+      if seen.contains l then s.fail "this label is defined twice"
+      seen := seen.insert l ()
+  for (s, d) in all do
+    for l in Kraken.X64.Program.usedLabels [d] do
+      unless seen.contains l do s.fail s!"the label {l} is not defined in these files"
   let (live, labels) := analyse p {}
   let L : LabelLive := (labels[·]?)
-  let missing := (Kraken.X64.Program.usedLabels p.toList).filter (!labels.contains ·)
-  unless missing.isEmpty do IO.eprintln s!"labels without a definition: {missing.eraseDups}"; return none
-  let some q := translateWhole (fun i => (live[i]?).getD .none) L Start.code Start.rodata code ro
-    | for i in [0:p.size] do
-        if (trDir L live[i]! ((live[i + 1]?).getD .none) p[i]!).isNone then
-          IO.eprintln s!"not translated: directive {i}, {repr p[i]!}"
-      IO.eprintln "not translated"
-      return none
-  return some (p.size, q)
-
-def whole (out : String) (files : List String) : IO UInt32 := do
-  let some (n, q) ← program files | return 1
-  let (lines, []) := showProgram q | IO.eprintln "the program has not four parts"; return 1
-  let h ← IO.FS.Handle.mk out .write
-  for l in lines do h.putStrLn l
-  IO.println s!"{n} directives became {q.length}"
-  return 0
-
-/-- The bytes of a file as the value that the theorem speaks of: 1024 bytes to a number, 64 numbers to a row. -/
-def toFile (b : ByteArray) : Doppio.File :=
-  let number (k : Nat) : Nat := Id.run do
-    let mut v := 0
-    for i in [0:1024] do
-      let o := 1024 * k + (1023 - i)
-      v := 256 * v + (if o < b.size then (b.get! o).toNat else 0)
-    return v
-  let n := (b.size + 1023) / 1024
-  ⟨b.size, (List.range ((n + 63) / 64)).map fun r => (List.range (min 64 (n - 64 * r))).map fun i => number (64 * r + i)⟩
-
-def hex (n : Nat) : String := "".pushn '0' (64 - (Nat.toDigits 16 n).length) ++ String.ofList (Nat.toDigits 16 n)
-
-/-- Does the binary hold the program? These are the computations that `soundness_of` asks for
-(`X86ArmRelease/Headline.lean`). The digest is that
-of the value that was checked. -/
-def checkBinary (binary : String) (files : List String) : IO UInt32 := do
-  let some (_, q) ← program files | return 1
-  let f := toFile (← IO.FS.readBinFile binary)
-  if Bytes.check f q (Bytes.findPlaces f.loaded q) && Bytes.inOrder f.loaded then
-    IO.println s!"holds the program of {q.length} directives: {hex f.sha256}"
-    return 0
-  IO.eprintln s!"{binary} does not hold the program"
-  return 1
-
-/-- The files for Lean's kernel. `text` and `block` are the names under which the release's reader declares the checker's
-text and the block of tables in it (`pn_data.s`), `modules` the modules that declare them. -/
-def kernelFiles (out binary text block modules : String) (files : List String) : IO UInt32 := do
-  discard <| parseLines #["nop"]
-  let tasks ← files.mapM fun f => IO.asTask (readFile f)
-  let parts ← tasks.mapM fun t => IO.ofExcept t.get
-  let stems := files.map fun f => ((System.FilePath.mk f).fileStem).getD ""
-  let own := ((stems.zip parts).filter (·.1 != "pn_data")).foldl (init := #[]) fun ro (_, p) => ro ++ p.2
-  let some (_, _, body) := (stems.zip parts).find? (·.1 == "pn_data") | IO.eprintln "no pn_data.s"; return 1
-  let n1 := (padded own).size
-  let n2 := (padded (own ++ body.extract 0 1)).size
-  let code := (parts.foldl (init := #[]) fun c p => c ++ p.1)
-  let ro := padded (own ++ body)
-  let p := (Start.code ++ restText Start.rodata code.toList ro.toList).toArray
-  let (live, labels) := analyse p {}
-  let start := "ConLecheX86.Text.Start"
-  let t : Kernel.Texts := {
-    startName := start ++ ".code", startRoName := start ++ ".rodata", codeName := text ++ ".code", roName := text ++ ".rodata"
-    start := .named (start ++ ".code") (Kernel.list (start ++ ".fn._start") Start.code.toArray)
-    startRo := Kernel.list (start ++ ".rodata") Start.rodata.toArray
-    code := .named (text ++ ".code") (Kernel.join ((stems.zip parts).toArray.map fun (n, c, _) => Kernel.list s!"{text}.fn.{n}" c))
-    ro := .named (text ++ ".rodata") (.app (Kernel.list (text ++ ".rodataOwn") (ro.extract 0 n1))
-      (.app (Kernel.list (text ++ ".rodataPad") (ro.extract n1 n2)) (Kernel.list (block ++ ".body") (ro.extract n2 ro.size)))) }
-  let f := toFile (← IO.FS.readBinFile binary)
-  match Kernel.writeAll (modules.splitOn ",") t (fun i => (live[i]?).getD .none) (labels[·]?) f.loaded f.entry with
-  | .error e => IO.eprintln e; return 1
-  | .ok fs =>
-    for (name, content) in fs do IO.FS.writeFile (System.FilePath.mk out / name) content
-    IO.println s!"{fs.size} files for the kernel, {p.size} directives, {labels.size} labels"
-    return 0
-
-/-- The check must fail on a binary with one changed bit: `n` times, at a place drawn at random in the loaded parts. -/
-def checkChanged (binary : String) (n seed : Nat) (files : List String) : IO UInt32 := do
-  let some (_, q) ← program files | return 1
-  let b ← IO.FS.readBinFile binary
-  let segs := (toFile b).loaded.toArray
-  let mut gen := mkStdGen seed
-  let mut bits := #[]
-  for i in [0:n] do
-    let some g := segs[i % segs.size]? | return 1
-    let (o, gen') := randNat gen 0 (8 * g.filesz - 1)
-    gen := gen'
-    bits := bits.push (8 * g.offset + o)
-  let mut missed := []
-  for o in bits do
-    let f := toFile (b.set! (o / 8) (b.get! (o / 8) ^^^ (1 <<< (o % 8)).toUInt8))
-    if Bytes.check f q (Bytes.findPlaces f.loaded q) then missed := o :: missed
-  IO.println s!"{n} binaries with one changed bit: {n - missed.length} refused"
-  for o in missed do IO.eprintln s!"accepted with a change at the byte {o / 8}, bit {o % 8}"
-  return if missed.isEmpty then 0 else 1
-
-/-- For `decode_test.py`: what the decoder reads from each word, as assembly text. -/
-def decodeAll (file : String) : IO UInt32 := do
-  let out ← IO.getStdout
-  for l in ← IO.FS.lines file do
-    let w := l.toNat!
-    out.putStrLn <| match Bytes.decode w with
-      | none => "none"
-      | some .syscall => "svc #0"
-      | some (.instr i) => toString (.instr i : ADir)
-  return 0
+  let entries := code.toList.filterMap fun (_, d) => match d with
+    | .label l => if input.globals.contains l then some l else none
+    | _ => none
+  match translateProgram (fun i => (live[i]?).getD .none) L entries p.toList with
+  | none =>
+    for l in entries do
+      if L l != some .none then throw (.userError s!"{l}: a flag is used that the caller would have to set")
+    for i in [0:p.size] do
+      if (trDir L live[i]! ((live[i + 1]?).getD .none) p[i]!).isNone then 
+        if let some (s, _) := all[i]? then s.fail "this is not translated"
+    throw (.userError "not translated")
+  | some q =>
+    -- a directive of data stays one directive, so the parts are found from the end
+    let [ro, da, bs] := data.map Array.size | throw (.userError "not three parts")
+    let q := q.toArray
+    let e3 := q.size - bs; let e2 := e3 - 1 - da; let e1 := e2 - 1 - ro
+    let part a b := (q.extract a b).toList
+    IO.eprintln s!"{p.size - 3} directives became {q.size - 3}; {entries.length} entries"
+    let mut out := showPart "    .text" "function" input.globals (part 0 (e1 - 1))
+    if ro > 0 then out := out ++ showPart "    .section .rodata" "object" input.globals (part e1 (e2 - 1))
+    if da > 0 then out := out ++ showPart "    .data" "object" input.globals (part e2 (e3 - 1))
+    if bs > 0 then out := out ++ showPart "    .bss" "object" input.globals (part e3 q.size)
+    return out.push "    .section .note.GNU-stack,\"\",%progbits"
 
 def main (args : List String) : IO UInt32 := do
-  if let "--whole" :: out :: files := args then return ← whole out files
-  if let "--check" :: binary :: files := args then return ← checkBinary binary files
-  if let "--check-changed" :: binary :: n :: seed :: files := args then
-    return ← checkChanged binary n.toNat! seed.toNat! files
-  if let "--kernel" :: out :: binary :: text :: block :: modules :: files := args then
-    return ← kernelFiles out binary text block modules files
-  if let ["--decode", file] := args then return ← decodeAll file
-  if let "--text" :: out :: files := args then
-    let (code, ro) ← readText files
-    writeText out code ro
+  let (files, out) := match args.span (· != "-o") with
+    | (a, ["-o", o]) => (a, some o)
+    | (a, "-o" :: o :: b) => (a ++ b, some o)
+    | (a, _) => (a, none)
+  if files.isEmpty || files.any (·.startsWith "-") || (out.isNone && args.contains "-o") then
+    IO.eprintln "usage: x86arm FILE.s ... [-o OUT.s]"
+    return 2
+  try
+    let text := "\n".intercalate (← translateFiles files).toList ++ "\n"
+    match out with
+    | some o => IO.FS.writeFile o text
+    | none => IO.print text
     return 0
-  IO.eprintln "usage: x86arm --whole OUT.s FILE.s ... | x86arm --check BINARY FILE.s ... | x86arm --text OUT FILE.s ..."
-  return 2
+  catch e =>
+    IO.eprintln s!"x86arm: {e}"
+    return 1

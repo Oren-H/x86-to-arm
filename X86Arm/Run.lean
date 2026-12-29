@@ -98,7 +98,7 @@ end Generic
 abbrev XProg := Kraken.X64.Program
 abbrev AProg := Kraken.AArch64.Program
 
-/-- One checked step, as in the checker's theorem. -/
+/-- One checked step on x86-64: every access of memory has to be one that `Rd`, `Wr` and `Ex` allow. -/
 def stepX (Rd Wr : Nat → Prop) (Ex : Std.Rco Int64 → Prop) (e : Kraken.X64.Executable) (s : Kraken.X64.MachineState)
     (post : Kraken.X64.MachineState → Prop) : Prop :=
   AllP Rd Wr Ex post (Kraken.X64.Executable.step e s .done)
