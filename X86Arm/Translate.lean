@@ -557,18 +557,22 @@ where
 /-- The live flags at each label. -/
 abbrev LabelLive := String → Option Live
 
-/-- A number in the data, or the difference of two labels. These have the same addresses on both sides only where no flag
-is live. -/
+/-- A number in the data, the address of a label, with or without an offset, or the difference of two labels. These have
+the same addresses on both sides only where no flag is live. -/
 def trConst (L : LabelLive) : Kraken.X64.ConstExpr → Option Kraken.AArch64.ConstExpr
   | .int64 i => some (.int64 i)
   | .sub (.label a) (.label b) =>
     if L a = some .none ∧ L b = some .none then some (.sub (.label a) (.label b)) else none
+  | .label a => if L a = some .none then some (.label a) else none
+  | .add (.label a) (.int64 d) => if L a = some .none then some (.add (.label a) (.int64 d)) else none
   | _ => none
 
-/-- A data word of this size may hold a difference of labels. A smaller one could be too small for the AArch64 code. -/
+/-- What a data word of this size may hold: an address needs all 8 bytes, and a difference of labels in less than 4 could
+be too large in the AArch64 code. -/
 def wordOk (n : Nat) : Kraken.X64.ConstExpr → Bool
   | .int64 _ => true
-  | _ => n == 4 || n == 8
+  | .sub .. => n == 4 || n == 8
+  | _ => n == 8
 
 def ins (o : Kraken.AArch64.Operation .W64) : ADir := .instr ⟨.W64, o⟩
 

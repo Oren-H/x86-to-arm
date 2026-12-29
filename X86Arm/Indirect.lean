@@ -6,7 +6,7 @@ import X86Arm.Control
 **The jump.** The address may be any number, as after a `ret`: both x86-64 placements jump to it, and AArch64 does. That
 is `At.any`, and the two placements see to the rest (`X86Arm/Place.lean`).
 
-**The table.** The program gets such an address from data words like `.long .L4-.L2`. Nothing in the semantics puts the
+**The table.** The program gets such an address from data words like `.long .L4-.L2` or `.quad f`. Nothing in the semantics puts the
 data into memory: the theorems take the memory as it is, the same on both sides. `DataIn` says that a program's data is
 there, and `data_place` that where the AArch64 program's data is in memory, the x86-64 program's is as well.
 -/
@@ -223,6 +223,16 @@ theorem trConst_val {e e'} (h : trConst L e = some e') {l3 : Labels}
     · rename_i hn
       cases h
       simp only [Kraken.X64.ConstExpr.interp!, Kraken.AArch64.ConstExpr.interp!, hl _ hn.1, hl _ hn.2]
+    · cases h
+  · split at h
+    · rename_i hn
+      cases h
+      exact hl _ hn
+    · cases h
+  · split at h
+    · rename_i hn
+      cases h
+      simp only [Kraken.X64.ConstExpr.interp!, Kraken.AArch64.ConstExpr.interp!, hl _ hn]
     · cases h
   · cases h
 

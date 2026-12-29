@@ -1,6 +1,5 @@
-.text
 .globl f
 f:
     ret
 .data
-.quad f
+    .quad   g+8

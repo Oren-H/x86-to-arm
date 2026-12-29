@@ -125,6 +125,17 @@ def difference (x : String) : Option Kraken.X64.ConstExpr :=
   | [a, b] => if isLabel a && isLabel b then some (.sub (.label a) (.label b)) else none
   | _ => none
 
+/-- The address of a label: `t`, `t+8`, `t-8` or `8+t`. -/
+def address (x : String) : Option Kraken.X64.ConstExpr :=
+  let at_ (t n : String) (sign : Int) : Option Kraken.X64.ConstExpr := do
+    let d ← number n
+    if isLabel t && d.natAbs < 2 ^ 31 then some (.add (.label t) (.int64 (.ofInt (sign * d)))) else none
+  if isLabel x then some (.label x) else
+  match (x.splitOn "+").map (·.trimAscii.toString), (x.splitOn "-").map (·.trimAscii.toString) with
+  | [a, b], _ => if isLabel a then at_ a b 1 else at_ b a 1
+  | _, [a, b] => at_ a b (-1)
+  | _, _ => none
+
 /-- gcc's `8+t(%rip)` as `t+8(%rip)`, the only order that Kraken's parser knows. -/
 def labelFirst (l : String) : String :=
   match l.splitOn "(%rip)" with
@@ -240,10 +251,10 @@ def readFile (file : String) (init : Input) : IO Input := do
     if k == .text then s.fail "not supported in the code"
     if let some b := wordSize w then
       for x in args do
-        if let some e := difference x then
+        if let some e := difference x <|> address x then
           out := out.push (s, .dir (.word b e)) k
           continue
-        let some v := number x | s.fail "a data word has to be a number or the difference of two labels"
+        let some v := number x | s.fail "a data word has to be a number, the address of a label or the difference of two"
         unless -(2 ^ (8 * b - 1) : Int) ≤ v && v < 2 ^ (8 * b) do s.fail "the number is too large"
         out := out.push (s, .dir (.word b (.int64 (.ofInt v)))) k
     else if [".zero", ".skip", ".space"].contains w then
