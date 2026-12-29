@@ -17,8 +17,9 @@ It was written for the ARM port of Doppio. That port, with its own copy of the t
 ## Structure
 
 - `X86Arm/`, in the order of the imports: `Bits`, `Micro` (the emitted instructions), `Access`, `MicroSound` (what they
-  do), `Translate`, `XVal`, `Fetch`, `Flags`, `Compute`, `Ops`, `Ops2`, `Moves`, `MulDiv` (one kind of operation after the
-  other), `Op` (`trOp_sim`), `Run`, `Layout`, `Place`, `Control`, `Program` (`translate_sound`, the main theorem),
+  do), `Translate`, `XVal`, `Fetch`, `Flags`, `Compute`, `Ops`, `Ops2`, `Moves`, `MulDiv`, `SignedDiv`, `Rotate` (one kind
+  of operation after the other), `Op` (`trOp_sim`), `Run`, `Layout`, `Place`, `Control`, `Indirect` (jumps and calls
+  through registers and memory, and the data), `Program` (`translate_sound`, the main theorem),
   `WholeProgram` (`translateProgram_returns`, about what the command line runs).
 - **Checked, so not trusted**: `X86Arm/Annotate.lean`, which finds the live flags. `translate` refuses a wrong annotation.
 - **Trusted, though no theorem speaks of it**: `Main.lean` (reads and prints assembly text) and `runtime/x86_call.s`. A bug
@@ -34,7 +35,7 @@ It was written for the ARM port of Doppio. That port, with its own copy of the t
   `bv_decide`: it uses native axioms. The end of `WholeProgram.lean` prints the axioms of the main theorems.
 - A new instruction needs all of: the case in `trOp` or `trDir`; its flags in `uses` and `keeps` (`Annotate.lean`); its
   simulation proof (`trOp_sim` in `Op.lean` joins them); if it emits an instruction that is new, `M` and its proof in
-  `Micro.lean` and `MicroSound.lean`; a test in `tests/hand.s` and `tests/driver.c` that uses its result and its flags; and
+  `Micro.lean` and `MicroSound.lean`; a test in a `.s` file of `tests/` and in `tests/driver.c` that uses its result and its flags; and
   the list in `README.md`. If it was an example in `tests/refused/`, take that out.
 - Never call something verified unless Lean has checked the theorem.
 - Keep the status table of `README.md` up to date.
@@ -44,7 +45,7 @@ It was written for the ARM port of Doppio. That port, with its own copy of the t
 ```bash
 lake build                        # the translator, its proof, the program; two minutes from nothing
 ./x86arm FILE.s ... [-o OUT.s]    # translate
-python3 tests/run.py              # the tests, 10 seconds; --compile makes tests/compiled.s from compiled.c anew
+python3 tests/run.py              # the tests, 10 seconds; --compile makes the .s files of the C files anew
 ```
 
 Setup: `elan` (it installs the Lean of `lean-toolchain`), and

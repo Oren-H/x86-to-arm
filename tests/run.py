@@ -6,7 +6,7 @@
 2. Every file of tests/refused has to be refused, with a message that names the file.
 
 Needs gcc for both machines (CC_X86, CC_ARM); RUN_X86 and RUN_ARM are the commands that run a program for each, by
-default nothing and qemu-aarch64. `--compile` first makes compiled.s and switches.s from the C files anew."""
+default nothing and qemu-aarch64. `--compile` first makes the .s files of the C files anew."""
 import concurrent.futures, os, pathlib, subprocess, sys, tempfile
 
 here = pathlib.Path(__file__).resolve().parent
@@ -15,7 +15,8 @@ CC_X86, CC_ARM = env("CC_X86", "x86_64-linux-gnu-gcc"), env("CC_ARM", "aarch64-l
 RUN_X86, RUN_ARM = env("RUN_X86", "").split(), env("RUN_ARM", "qemu-aarch64").split()
 FLAGS = ("-S -O2 -fpie -mgeneral-regs-only -fcf-protection=none -fno-asynchronous-unwind-tables -fno-jump-tables "
          "-fno-stack-protector").split()
-sources = [here / "compiled.s", here / "hand.s", here / "rotate.s", here / "tables.s"]
+compiled = ["compiled", "signed_c"]
+sources = [here / f"{n}.s" for n in ("compiled", "hand", "rotate", "tables", "signed_c", "signed")]
 switches = here / "switches.s"   # gcc's code with jump tables; a program of its own, as gcc's local labels come twice
 
 
@@ -29,7 +30,11 @@ def refused(f, d):
 
 
 if "--compile" in sys.argv:
-    subprocess.run([CC_X86, *FLAGS, "-o", "compiled.s", "compiled.c"], check=True, cwd=here)
+    for name in compiled:
+        subprocess.run([CC_X86, *FLAGS, "-o", name + ".s", name + ".c"], check=True, cwd=here)
+        # all files are one program, so the labels that gcc numbers have to differ
+        text = here / (name + ".s")
+        if name != "compiled": text.write_text(text.read_text().replace(".L", ".L" + name + "_"))
     tables = [f for f in FLAGS if f != "-fno-jump-tables"]
     subprocess.run([CC_X86, *tables, "-o", "switches.s", "switches.c"], check=True, cwd=here)
 with tempfile.TemporaryDirectory() as d:

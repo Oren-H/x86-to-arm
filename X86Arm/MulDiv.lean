@@ -546,17 +546,37 @@ theorem setw64 (s : XData) (q : Reg64) (v : BitVec 64) :
 def dvd (s : XData) (w : Width) : Nat :=
   (s.regs.get (.low .rdx w)).toNat * 2 ^ w.bits + (s.regs.get (.low .rax w)).toNat
 
-theorem div_next [Labels] {Rd Wr Ex post} {w : Width} (hw : isWide w = true) {r : Reg64} {s : XData} {p nx jmp}
-    (h : AllP Rd Wr Ex post (Operation.interp (.div (.reg (.low r w))) p s nx jmp)) :
-    (s.regs.get (.low r w)).toNat ≠ 0 ∧ dvd s w / (s.regs.get (.low r w)).toNat < 2 ^ w.bits ∧
+/-- The divisor is in a register that the division leaves alone. -/
+theorem divisor_steps {w : Width} {x : RegOrMem w} {c1 b} (h : divisor lab x = some (c1, b)) {f} {s : XData} {a : AState}
+    (hr : Rel f s a) (ho : RmRd A Rd s x) :
+    ∃ a', Steps A Rd Wr c1 a a' ∧ (a'.reg b).setWidth w.bits = rmVal A s x ∧ Keep scr a a' ∧
+      (b ≠ TS ∧ b ≠ TD ∧ b ≠ T1 ∧ b ≠ T2) := by
+  unfold divisor at h
+  split at h
+  · rename_i r
+    cases h
+    exact ⟨a, rfl, hr.get r _, Keep.refl _ _, gpr_ne r (by simp), gpr_ne r (by simp), gpr_ne r (by simp),
+      gpr_ne r (by simp)⟩
+  · cases h
+  · simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h
+    obtain ⟨l, h1, rfl, rfl⟩ := h
+    obtain ⟨a1, k1, k2, k3, _⟩ := fetch_steps (Wr := Wr) h1 (by decide) hr ho (by simp)
+    refine ⟨_, k1.append (steps_one _ rfl), ?_, (k3.mono (by simp)).trans (Keep.set _ _ _ (by simp)), by decide⟩
+    refine (congrArg _ (set_same ..)).trans (Eq.trans ?_ k2)
+    simp [Alu.eval, AState.gw]
+
+theorem div_next [L : Labels] (hL : Agree A lab L) {Rd Wr Ex post} {w : Width} (hw : isWide w = true) {x : RegOrMem w}
+    (hs : RmOk lab x) {s : XData} {p nx jmp} (h : AllP Rd Wr Ex post (Operation.interp (.div x) p s nx jmp)) :
+    RmRd A Rd s x ∧
+    (rmVal A s x).toNat ≠ 0 ∧ dvd s w / (rmVal A s x).toNat < 2 ^ w.bits ∧
     ∀ st, AllP Rd Wr Ex post (nx { s with
-      regs := (s.regs.set64 .rax ((BitVec.ofNat w.bits (dvd s w / (s.regs.get (.low r w)).toNat)).setWidth 64)).set64 .rdx
-        ((BitVec.ofNat w.bits (dvd s w % (s.regs.get (.low r w)).toNat)).setWidth 64), status := st }) := by
-  have e : ∀ K, RegOrMem.interp (w := w) (.reg (.low r w)) s p K = K (s.regs.get (.low r w)) s := fun K => rfl
-  simp only [Operation.interp] at h
-  rw [e] at h
+      regs := (s.regs.set64 .rax ((BitVec.ofNat w.bits (dvd s w / (rmVal A s x).toNat)).setWidth 64)).set64 .rdx
+        ((BitVec.ofNat w.bits (dvd s w % (rmVal A s x).toNat)).setWidth 64), status := st }) := by
+  simp only [Operation.interp, allP_rm hL hs] at h
+  refine ⟨h.1, ?_⟩
+  replace h := h.2
   have e0 (v : w.type) : v.toNat = 0 → v = 0 := fun e => BitVec.eq_of_toNat_eq (by simpa using e)
-  have e0 := e0 (s.regs.get (.low r w))
+  have e0 := e0 (rmVal A s x)
   cases w
   · cases hw
   · cases hw
@@ -564,10 +584,10 @@ theorem div_next [Labels] {Rd Wr Ex post} {w : Width} (hw : isWide w = true) {r 
     simp only at h
     rw [← hn] at h
     generalize dvd s .W32 = n at *
-    generalize (s.regs.get (.low r .W32)) = y at *
+    generalize rmVal A s x = y at *
     generalize n / y.toNat = q at *
     generalize n % y.toNat = m at *
-    clear hn e
+    clear hn
     split at h
     · exact h.elim
     rename_i h1
@@ -581,10 +601,10 @@ theorem div_next [Labels] {Rd Wr Ex post} {w : Width} (hw : isWide w = true) {r 
     simp only at h
     rw [← hn] at h
     generalize dvd s .W64 = n at *
-    generalize (s.regs.get (.low r .W64)) = y at *
+    generalize rmVal A s x = y at *
     generalize n / y.toNat = q at *
     generalize n % y.toNat = m at *
-    clear hn e
+    clear hn
     split at h
     · exact h.elim
     rename_i h1
@@ -595,41 +615,53 @@ theorem div_next [Labels] {Rd Wr Ex post} {w : Width} (hw : isWide w = true) {r 
     simp only [setw64] at h
     exact h
 
-theorem div_sim {lab : String → Bool} {A : String → Int64} {Rd Wr : Nat → Prop} {w : Width} {r : Reg64} {f live : Live} {c}
-    (hl : live = .none) (hc : divCode w (.reg (gpr r)) = some c)
-    {s : XData} {a : AState} (hr : Rel f s a) (hx : XRuns A lab Rd Wr (.div (.reg (.low r w))) s) :
-    Sim A lab Rd Wr live (.div (.reg (.low r w))) c s a := by
-  have hb : gpr r ≠ TS ∧ gpr r ≠ TD ∧ gpr r ≠ T1 ∧ gpr r ≠ T2 :=
-    ⟨gpr_ne r (by simp), gpr_ne r (by simp), gpr_ne r (by simp), gpr_ne r (by simp)⟩
+theorem divisor_ok {w : Width} {x : RegOrMem w} {c1 b} (h : divisor lab x = some (c1, b)) : RmOk lab x := by
+  unfold divisor at h
+  split at h
+  · trivial
+  · cases h
+  · simp only [Option.map_eq_some_iff] at h
+    obtain ⟨l, h1, _⟩ := h
+    exact fetch_ok h1
+
+theorem div_sim {w : Width} {x : RegOrMem w} {f live : Live} {c1 b c} (hl : live = .none)
+    (h1 : divisor lab x = some (c1, b)) (hc : divCode w (.reg b) = some c)
+    {s : XData} {a : AState} (hr : Rel f s a) (hx : XRuns A lab Rd Wr (.div x) s) :
+    Sim A lab Rd Wr live (.div x) (c1 ++ c) s a := by
   have hw : isWide w = true := by cases w <;> first | rfl | cases hc
+  have hs := divisor_ok h1
   obtain ⟨L, hL, Ex, post, p, nx, jmp, hx⟩ := hx
-  obtain ⟨h0, h1, _⟩ := div_next hw hx
-  have fin : ∃ b, Steps A Rd Wr c a b ∧ Keep (gpr .rax :: gpr .rdx :: scr) a b ∧
-      b.reg (gpr .rax) = (BitVec.ofNat w.bits (dvd s w / (s.regs.get (.low r w)).toNat)).setWidth 64 ∧
-      b.reg (gpr .rdx) = (BitVec.ofNat w.bits (dvd s w % (s.regs.get (.low r w)).toNat)).setWidth 64 := by
-    have g (q : Reg64) : (a.reg (gpr q)).setWidth w.bits = s.regs.get (.low q w) := hr.get q w
+  obtain ⟨hrd, h0, hq, _⟩ := div_next hL hw hs hx
+  obtain ⟨a1, k1, k2, k3, hb⟩ := divisor_steps (Wr := Wr) h1 hr hrd
+  have g (q : Reg64) : (a1.reg (gpr q)).setWidth w.bits = s.regs.get (.low q w) :=
+    (congrArg _ (k3.reg _ (gpr_scr q))).trans (hr.get q w)
+  have fin : ∃ b, Steps A Rd Wr c a1 b ∧ Keep (gpr .rax :: gpr .rdx :: scr) a1 b ∧
+      b.reg (gpr .rax) = (BitVec.ofNat w.bits (dvd s w / (rmVal A s x).toNat)).setWidth 64 ∧
+      b.reg (gpr .rdx) = (BitVec.ofNat w.bits (dvd s w % (rmVal A s x).toNat)).setWidth 64 := by
     cases w
     · cases hw
     · cases hw
-    · have := div32_code (A := A) (Rd := Rd) (Wr := Wr) hb (a := a) (by rw [show (a.reg (gpr r)).setWidth 32 = _ from g r]; exact h0) hc
-      rw [show (a.reg (gpr r)).setWidth 32 = _ from g r, show (a.reg (gpr .rdx)).setWidth 32 = _ from g .rdx,
-        show (a.reg (gpr .rax)).setWidth 32 = _ from g .rax] at this
+    · have k2 : (a1.reg b).setWidth 32 = rmVal A s x := k2
+      have := div32_code (A := A) (Rd := Rd) (Wr := Wr) hb (a := a1) (by rw [k2]; exact h0) hc
+      rw [k2, show (a1.reg (gpr .rdx)).setWidth 32 = _ from g .rdx,
+        show (a1.reg (gpr .rax)).setWidth 32 = _ from g .rax] at this
       exact this
-    · have g (q : Reg64) : a.reg (gpr q) = s.regs.get (.low q .W64) := (BitVec.setWidth_eq _).symm.trans (g q)
-      have := div64_code (A := A) (Rd := Rd) (Wr := Wr) hb (a := a) (by
-        rw [g, g]
-        rw [Nat.div_lt_iff_lt_mul (Nat.pos_of_ne_zero h0)] at h1
-        unfold dvd at h1
-        generalize (s.regs.get (.low r .W64)).toNat = y at *
+    · have g (q : Reg64) : a1.reg (gpr q) = s.regs.get (.low q .W64) := (BitVec.setWidth_eq _).symm.trans (g q)
+      have k2 : a1.reg b = rmVal A s x := (BitVec.setWidth_eq _).symm.trans k2
+      have := div64_code (A := A) (Rd := Rd) (Wr := Wr) hb (a := a1) (by
+        rw [g, k2]
+        rw [Nat.div_lt_iff_lt_mul (Nat.pos_of_ne_zero h0)] at hq
+        unfold dvd at hq
+        generalize (rmVal A s x).toNat = y at *
         generalize (s.regs.get (.low .rdx .W64)).toNat = d at *
         generalize (s.regs.get (.low .rax .W64)).toNat = e at *
-        have h1 : d * 2 ^ 64 + e < 2 ^ 64 * y := h1
+        have hq : d * 2 ^ 64 + e < 2 ^ 64 * y := hq
         omega) hc
-      rw [g, g, g] at this
+      rw [k2, g, g] at this
       obtain ⟨b, i1, i2, i3, i4⟩ := this
       refine ⟨b, i1, i2, i3.trans (BitVec.setWidth_eq _).symm, i4.trans (BitVec.setWidth_eq _).symm⟩
   obtain ⟨b, i1, i2, i3, i4⟩ := fin
-  exact ⟨_, b, i1, reg_rel2 hr (r := .rax) (q := .rdx) (by decide) i2 i3 i4 (live_none hl s.status _),
-    fun hL Rd Wr Ex post p nx jmp hx => (div_next hw hx).2.2 _⟩
+  exact ⟨_, b, k1.append i1, reg_rel2 hr (r := .rax) (q := .rdx) (by decide) ((k3.mono (by simp)).trans i2) i3 i4
+    (live_none hl s.status _), fun hL Rd Wr Ex post p nx jmp hx => (div_next hL hw hs hx).2.2.2 _⟩
 
 end X86Arm

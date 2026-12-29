@@ -58,8 +58,8 @@ static _Alignas(16) char stack[65536];
 int main(void) { printf("%lu\n", x86_call(gcd, stack + sizeof stack, (uint64_t[6]){84, 36})); }
 END
 
-gcc -S -O2 -fpie -mgeneral-regs-only -fcf-protection=none -fno-asynchronous-unwind-tables -fno-jump-tables \
-    -fno-stack-protector gcd.c -o gcd.s
+gcc -S -O2 -fpie -mgeneral-regs-only -fcf-protection=none -fno-asynchronous-unwind-tables -fno-stack-protector \
+    gcd.c -o gcd.s
 ./x86arm gcd.s -o gcd-arm.s
 aarch64-linux-gnu-gcc -static main.c gcd-arm.s runtime/x86_call.s -o gcd
 qemu-aarch64 ./gcd        # 12
@@ -73,18 +73,26 @@ ARM code cannot call it directly. `x86_call` does the change, with a stack of it
 
 - `mov`, `movzx` (from 8 and 16 bits), `movslq`, `lea`, `push`, `pop`, `xchg`, `bswap`, `setcc`, `cmovcc`
 - `add`, `sub`, `adc`, `sbb`, `inc`, `dec`, `neg`, `not`, `and`, `or`, `xor`, `cmp`, `test`, `shl`, `shr`, `sar`
-- `imul` with a register as its result, 64-bit `mul`, 32- and 64-bit `div` by a register (the 64-bit one becomes 450
-  instructions, as ARM cannot divide 128 bits by 64), `bsr`
-- `jmp` and `jcc` to a label, `call` of a label, `ret`
-- numbers and strings in `.rodata` and `.data`, zeros in `.bss`
+- `rol`, `ror`, where the carry and overflow flags are not used afterwards, and `rorx`
+- `imul` with a register as its result, 64-bit `mul`, `bsr`
+- 32- and 64-bit `div` and `idiv` (the 64-bit ones become about 450 instructions, as ARM cannot divide 128 bits by 64),
+  `cltd`, `cqto`, `cltq`
+- `jmp` and `jcc` to a label, `call` of a label, `jmp` and `call` through a register or memory (`jmp *%rax`,
+  `call *8(%rdi)`), `ret`
+- numbers, strings and differences of two labels (`.long .L4-.L2`, 4 or 8 bytes) in `.rodata` and `.data`, zeros in
+  `.bss`. So the jump tables that gcc makes for a `switch` work
 
 Many of these only in some widths, or only where certain flags are not used afterwards. `trOp` and `trDir` in
 [`X86Arm/Translate.lean`](X86Arm/Translate.lean) are the exact list.
 
-Not translated: SSE and AVX, jumps and calls through a register or memory, absolute addresses (use `%rip`), addresses as
-data, the parity flag, the registers `ah` to `dh`, signed division, rotations, atomic instructions, system calls. All
-functions that are called have to be in the files given. A program that contains something else is refused as a whole,
-with the file and the line.
+Not translated: SSE and AVX, absolute addresses (use `%rip`), also as data (`.quad f`), the parity flag, the registers
+`ah` to `dh`, division of 8 and 16 bits, rotations through the carry (`rcl`, `rcr`), atomic instructions, system calls.
+Two gaps that compiled code runs into: `imul` with one operand, which gcc uses to divide a `long` by a constant, and
+`movswl`, for arithmetic on `short`. A program that contains something else is refused as a whole, with the file and the
+line.
+
+All functions that are called have to be in the files given. These are read as one program, so a label may be defined only
+once. gcc numbers its local labels (`.L4`) from the start in every file, so they have to be renamed if there are several.
 
 ## Tests
 
@@ -92,8 +100,8 @@ with the file and the line.
 python3 tests/run.py      # 10 seconds
 ```
 
-calls 16 functions, compiled and hand-written, 24 thousand times, on x86-64 and translated under qemu, and compares the
-answers. It also checks that the programs in `tests/refused/` are refused.
+calls 50 functions, compiled and hand-written, 180 thousand times, on x86-64 and translated under qemu, and compares the
+answers. It also checks that the programs in `tests/refused/` are refused. The x86-64 machine needs BMI2, for `rorx`.
 
 ## What is where
 
@@ -107,10 +115,10 @@ answers. It also checks that the programs in `tests/refused/` are refused.
 
 ## Where this could go
 
-None of this is started.
+None of this is started, apart from the instructions listed above.
 
-1. **More instructions**, each with its proof: jumps through tables, signed division and rotations would help most with
-   compiled code.
+1. **More of what compilers write**: `imul` with one operand, `movswl`, SSE, each with its proof; and local labels of the
+   same name in several files.
 2. **A theorem about the bytes of the finished file**, so that the printer, the assembler and the linker need no trust.
    This exists for one program, the Doppio port (below), but is written with Doppio's definitions.
 3. **System calls**, also there.

@@ -173,9 +173,13 @@ def readFile (file : String) (init : Input) : IO Input := do
     let args := (rest.splitOn ",").map (·.trimAscii.toString)
     if !w.startsWith "." then
       match sec with
+      -- Kraken does not have `cltd` and `cqto`: `cltd_exact` and `cqto_exact` are about what stands for them here
       | some .text =>
-        let some i := instruction l | s.fail "this jump or call is not supported"
-        out := out.push (s, .ins i) .text
+        if l == "cltd" then out := { out with text := out.text ++ (opDirs cltd).toArray.map fun d => (s, .dir d) }
+        else if l == "cqto" then out := { out with text := out.text ++ (opDirs cqto).toArray.map fun d => (s, .dir d) }
+        else
+          let some i := instruction l | s.fail "this jump or call is not supported"
+          out := out.push (s, .ins i) .text
       | none => continue
       | _ => s.fail "an instruction outside .text"
       continue

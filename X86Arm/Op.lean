@@ -1,4 +1,4 @@
-import X86Arm.MulDiv
+import X86Arm.SignedDiv
 import X86Arm.Rotate
 
 /-!
@@ -187,8 +187,17 @@ theorem trOp_sim {w : Width} (op : XOp w) {f live : Live} {c} (h : trOp lab f li
       exact mul_sim hg.1 hg.2 h1 hr hx
     · cases h
   · split at h
-    · exact div_sim ‹_› h hr hx
     · cases h
+    rename_i hl
+    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+    obtain ⟨⟨c1, b⟩, h1, k, h2, rfl⟩ := h
+    exact div_sim (Decidable.not_not.mp hl) h1 h2 hr hx
+  · split at h
+    · cases h
+    rename_i hl
+    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+    obtain ⟨⟨c1, b⟩, h1, k, h2, rfl⟩ := h
+    exact idiv_sim (Decidable.not_not.mp hl) h1 h2 hr hx
   · split at h
     · cases h
     rename_i hg

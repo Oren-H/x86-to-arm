@@ -12,6 +12,14 @@
   is live. After a subtraction AArch64's carry is the opposite of x86-64's. That form is kept everywhere, so after an
   addition a live carry is inverted.
 - **Calls** push the return address to the stack at `x4`, as x86-64 does, and `ret` takes it from there.
+- **Jumps and calls through a register or memory** go to the address that is there, as `ret` does. No flag is kept, so a
+  label with a live flag cannot be the target: its address cannot be taken, neither by `lea` nor in a table.
+- **Rotations** (`Rotate.lean`). AArch64 rotates 32 and 64 bits, and only to the right, so a rotation to the left by `n`
+  becomes one to the right by the width less `n`. For 8 and 16 bits a scratch register is filled with copies of the operand
+  first. The code touches no flag, so `zf` and `sf` go through a rotation, as in x86-64. `cf` and `of` must not be live
+  after `rol` and `ror`.
+- **Signed division** (`SignedDiv.lean`). 32 bits: AArch64's 64-bit `sdiv`. 64 bits: the absolute values of the 128-bit
+  dividend and of the divisor, the unsigned division bit by bit, then the signs.
 - What `translate` does not know, it refuses: its answer is `none`.
 - `translateProgram` (`X86Arm/WholeProgram.lean`) is `translate` with a list of entries, the labels where a caller may
   come in. There no flag may be live. `Main.lean` runs it on the files that it has read.
@@ -19,12 +27,14 @@
 ## What is proved
 
 Lean checks these with the axioms `propext`, `Quot.sound` and `Classical.choice`, without `sorry`; the build prints the
-axioms of the last three.
+axioms of `cltd_exact` and `cqto_exact` and of the last three.
 
 | Theorem | File | Says |
 |---|---|---|
 | `M.sound` | `MicroSound.lean` | what each emitted instruction does, from Kraken's AArch64 semantics |
 | `trOp_sim` | `Op.lean` | the code for each x86-64 operation other than jumps, calls and returns does what the operation does |
+| `cltd_exact`, `cqto_exact` | `SignedDiv.lean` | the instructions that `Main.lean` puts for `cltd` and `cqto` set `edx` or `rdx` to the sign and change nothing else |
+| `data_place` | `Indirect.lean` | where the data of the AArch64 program is in memory, that of the x86-64 program is as well, in both placements |
 | `translate_sound` | `Program.lean` | the main theorem, about runs of whole programs |
 | `translate_returns` | `Program.lean` | the same for a call that returns |
 | `translateProgram_returns` | `WholeProgram.lean` | the same for what the command line runs, at every entry |
@@ -34,10 +44,12 @@ with four bytes for each instruction. Then there are two placements of `p` in me
 called at an entry in either placement, gets back to the return address with `Q` of its registers and memory, on every
 path, without a fault, and touching only the memory in `Rd` and `Wr`, then the AArch64 program, called with the same
 registers and memory, gets back to the return address with `Q` as well, on every path, without a fault, touching only
-`Rd` and `Wr`, and running nothing but its own instructions.
+`Rd` and `Wr`, and running nothing but its own instructions. Also, in any memory that has the data of `q` in it, the data
+of `p` is there too, for both placements.
 
 The definitions to read: `Rel` (`Fetch.lean`), the same registers and memory on both sides; `stepX` and `stepA`
-(`Run.lean`), one step with every access checked; `Four` and `Inside` (`Layout.lean`).
+(`Run.lean`), one step with every access checked; `DataX` and `DataA`
+(`Indirect.lean`), the data of a program is in memory; `Four` and `Inside` (`Layout.lean`).
 
 **Why two placements?** An x86-64 program can compute with addresses, and jump to any address by a `ret`. At a place
 where a flag is live, the AArch64 code may only be entered by the jumps that `translate` has seen. So such a place gets
@@ -48,6 +60,13 @@ nothing for a program that has been proved right wherever it lies in memory.
 **Labels without live flags have the same address on both sides** (`translate_sound` says so). Only such labels can be
 used as addresses, so a pointer to data is the same number in both programs.
 
+**Tables of labels.** For the same reason a difference of two such labels in a table is the same number in both programs.
+The semantics does not put data into memory: the theorems take the memory as it is, the same for both. They do say that if
+the data of `q` is in it (`DataA`), so is the data of `p` (`DataX`), at the same addresses. That is what a proof about `p`
+needs to know about its tables. The numbers are those of the placements that the theorem chooses, not those in an x86-64
+object file, where the code has other sizes. That the assembler and the linker put these bytes into the file belongs to
+the steps below.
+
 ## From the theorem to a running program
 
 The theorem is about `q`, a list of directives. These steps are outside it:
@@ -55,7 +74,10 @@ The theorem is about `q`, a list of directives. These steps are outside it:
 1. **Reading.** `Main.lean` makes `p` of the files: the code of all files, then `.rodata`, `.data` and `.bss`, with an
    `.align` between each two, for which a placement may take any size. So the linker may move the sections apart, but has
    to keep this order, as it does by default. Instructions go through Kraken's parser. Alignments inside the code are left
-   out, as they only move it, and so are symbol types and sizes. `cltq` is read as `movslq %eax, %rax`.
+   out, as they only move it, and so are symbol types and sizes. `cltq` is read as `movslq %eax, %rax`. Kraken does
+   not have `cltd` and `cqto`; they are read as three and six instructions that change no flag (`cltd_exact`,
+   `cqto_exact`). Its parser has no `*` before the target of an indirect jump or call: `Main.lean` takes it away, only
+   before a register or a memory operand with one, and also a `notrack`.
 2. **Printing** `q` as text, mostly with Kraken's printer.
 3. **The assembler and the linker.** The code has to be smaller than 128 MB, the reach of a branch. For a branch that does
    not reach, the linker would put in code of its own.
@@ -70,7 +92,7 @@ The theorem is about `q`, a list of directives. These steps are outside it:
 
 ## What is tested
 
-`tests/run.py` runs 16 functions on both machines (AArch64 under qemu) and compares about 24 thousand answers. With a
+`tests/run.py` runs 50 functions on both machines (AArch64 under qemu) and compares 180 thousand answers. With a
 changed instruction put into the translation by hand, the answers differed, except where the changed result was not used.
 Of Doppio's checker, 626 thousand directives, `x86arm` makes the same instructions and data as the earlier program that
 the port was built with, whose output ran on the 238 files of the Lean Kernel Arena with the same answers as the original.

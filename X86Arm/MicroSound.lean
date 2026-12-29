@@ -58,6 +58,7 @@ def Alu.eval : Alu → {n : Nat} → BitVec n → BitVec n → BitVec n
   | .asrv, n, a, b => a.sshiftRight (b.toNat % n)
   | .udiv, _, a, b => a / b
   | .rorv, n, a, b => a.rotateRight (b.toNat % n)
+  | .sdiv, _, a, b => a.sdiv b
 
 /-- The value of an offset. -/
 def Off.val (w : MemWidth) : Off → BitVec 64
@@ -501,6 +502,11 @@ theorem goes_exec (m : M) (hm : m.isAlu) (hA : ∀ l, m.lab = some l → label! 
     refine (goes_zr (.reg d) (op.eval ((abs t).gw w n) ((abs t).gw w m)) t.status fun p next jmp => ?_).to rfl
     cases op
     case udiv =>
+      simp only [M.arm, aluArm, Operation.interp, MachineData.setRegOrZr, getZr, Alu.eval]
+      split
+      · rename_i h; rw [beq_iff_eq] at h; rw [h]; simp
+      · rfl
+    case sdiv =>
       simp only [M.arm, aluArm, Operation.interp, MachineData.setRegOrZr, getZr, Alu.eval]
       split
       · rename_i h; rw [beq_iff_eq] at h; rw [h]; simp

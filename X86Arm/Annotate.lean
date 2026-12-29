@@ -21,7 +21,7 @@ def uses {w} : XOp w → Live
 /-- The flags that stay as they were. -/
 def keeps {w} (live : Live) : XOp w → Live
   | .add .. | .adc .. | .sub .. | .sbb .. | .cmp .. | .neg .. | .test .. | .and .. | .or .. | .xor .. | .imul .. |
-    .mul .. | .bsr .. | .div .. | .shl _ (.imm8 _) | .shr _ (.imm8 _) | .sar _ (.imm8 _) | .ret => .none
+    .mul .. | .bsr .. | .div .. | .idiv .. | .shl _ (.imm8 _) | .shr _ (.imm8 _) | .sar _ (.imm8 _) | .ret => .none
   | .inc .. | .dec .. => { cf := live.cf }
   -- by `cl`, a count of 0 leaves `cf` and `of` too, but `translate` refuses a rotation where they are live after it
   | .rol .. | .ror .. => { zf := live.zf, sf := live.sf }
