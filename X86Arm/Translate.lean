@@ -98,6 +98,10 @@ def addrBase (lab : String → Bool) (t : XReg) (a : AddrExpr) : Option (List M 
   | ⟨none, some ⟨i, c⟩, .int64 d⟩ => some ([.addlsl t .XZR (.reg (gpr i)) (scaleOf c)], t, d.toBitVec)
   | ⟨some .rip, none, .sub (.label l) .after_current_instruction⟩ =>
     if lab l then some ([.adrp t l, .addlo t t l], t, 0) else none
+  | ⟨some .rip, none, .sub (.add (.label l) (.int64 d)) .after_current_instruction⟩ =>
+    if lab l then some ([.adrp t l, .addlo t t l], t, d.toBitVec) else none
+  | ⟨some .rip, none, .sub (.sub (.label l) (.int64 d)) .after_current_instruction⟩ =>
+    if lab l then some ([.adrp t l, .addlo t t l], t, -d.toBitVec) else none
   | _ => none
 
 /-- `t := ` the address. -/

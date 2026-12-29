@@ -45,6 +45,8 @@ structure Input where
   rodata : Array (Src × Item) := #[]
   data : Array (Src × Item) := #[]
   bss : Array (Src × Item) := #[]
+  /-- What `.comm` defines. As with the GNU linker, it comes after the whole `.bss`. -/
+  common : Array (Src × Item) := #[]
   /-- What the `.globl`s name, each with its file. -/
   globals : Array (String × String) := #[]
 
@@ -123,11 +125,27 @@ def difference (x : String) : Option Kraken.X64.ConstExpr :=
   | [a, b] => if isLabel a && isLabel b then some (.sub (.label a) (.label b)) else none
   | _ => none
 
+/-- gcc's `8+t(%rip)` as `t+8(%rip)`, the only order that Kraken's parser knows. -/
+def labelFirst (l : String) : String :=
+  match l.splitOn "(%rip)" with
+  | [a, b] =>
+    let e := ((a.splitToList fun c => c == ' ' || c == ',' || c == '*').getLast?).getD ""
+    match e.splitOn "+" with
+    | [n, t] =>
+      match number n with
+      | some n =>
+        if isLabel t && n.natAbs < 2 ^ 31 then
+          s!"{(a.dropEnd e.length).toString}{t}{if n < 0 then "-" else "+"}{n.natAbs}(%rip){b}"
+        else l
+      | none => l
+    | _ => l
+  | _ => l
+
 /-- The instruction as Kraken's parser wants it. It has no `*` before the target of an indirect jump or call. Without
 it, `jmp *f` would become `jmp f`, so the `*` goes only where a register or a memory operand with one follows. `notrack`
 is about Intel's shadow stack and does not change where the jump goes. -/
 def instruction (l : String) : Option String :=
-  let l := l.replace "@PLT" ""
+  let l := labelFirst (l.replace "@PLT" "")
   -- other names of three moves
   if l == "cltq" then some "movslq %eax, %rax" else
   if l == "cwtl" then some "movswl %ax, %eax" else
@@ -164,6 +182,8 @@ def readFile (file : String) (init : Input) : IO Input := do
   let mut out := init
   let mut sec := some Sec.text
   let mut n := 0
+  let mut locals : Array String := #[]
+  let mut commons : Array String := #[]
   for raw in ← IO.FS.lines file do
     n := n + 1
     let line := uncomment raw
@@ -188,13 +208,27 @@ def readFile (file : String) (init : Input) : IO Input := do
           out := out.push (s, .ins i) .text
       | _ => s.fail "an instruction outside .text"
       continue
-    if [".file", ".ident", ".type", ".size", ".local"].contains w || w.startsWith ".cfi_" then continue
+    if [".file", ".ident", ".type", ".size"].contains w || w.startsWith ".cfi_" then continue
     if w == ".globl" || w == ".global" then
       out := { out with globals := out.globals ++ args.toArray.map (file, ·) }
       continue
     if [".text", ".data", ".bss"].contains w && rest.isEmpty then sec ← section? s w; continue
     if w == ".section" then sec ← section? s (args.headD ""); continue
-    if [".comm", ".lcomm", ".weak", ".set", ".equ"].contains w then s.fail "not supported"
+    if w == ".local" then
+      if args.any commons.contains then s.fail "this has to come before the .comm"
+      locals := locals ++ args.toArray
+      continue
+    -- zeros under a name, which belongs to the file only after a `.local`
+    if w == ".comm" then
+      let [x, z, a] := args | s.fail "not supported without a size and an alignment"
+      let (some (.ofNat z), some (.ofNat a)) := (number z, number a) | s.fail "not a number"
+      if !isLabel x || z == 0 || a == 0 || a > 65536 then s.fail "not supported"
+      if !locals.contains x then out := { out with globals := out.globals.push (file, x) }
+      commons := commons.push x
+      let ds : List XDir := [.align a none, .label x, .byteArray ⟨Array.replicate z 0⟩]
+      out := { out with common := out.common ++ ds.toArray.map fun d => (s, .dir d) }
+      continue
+    if [".lcomm", ".weak", ".set", ".equ"].contains w then s.fail "not supported"
     let some k := sec | continue
     if [".align", ".balign", ".p2align"].contains w then
       let some (.ofNat a) := number (args.headD "") | s.fail "not a number"
@@ -401,7 +435,7 @@ def translateFiles (files : List String) : IO (Array String) := do
   for f in files do input ← readFile f input
   let gap : Src × XDir := (⟨"", 0, ""⟩, .align 4096 none)
   let code ← parse input.text
-  let data ← [input.rodata, input.data, input.bss].mapM parse
+  let data ← [input.rodata, input.data, input.bss ++ input.common].mapM parse
   let defs ← definitions input.globals (data.foldl (· ++ ·) code)
   let code ← code.mapM (bindLabels defs)
   let data ← data.mapM (·.mapM (bindLabels defs))

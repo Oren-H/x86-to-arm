@@ -33,7 +33,12 @@ theorem gpr_inj {r q : Reg64} : gpr r = gpr q ↔ r = q := by
 def ea (A : String → Int64) (s : Reg64s) (a : AddrExpr) : BitVec 64 :=
   (match a.base with | some (.reg b) => s.get64 b | _ => 0) +
   (match a.idx with | some ⟨i, c⟩ => s.get64 i * BitVec.ofNat 64 c.bytes | none => 0) +
-  (match a.disp with | .int64 d => d.toBitVec | .sub (.label l) _ => (A l).toBitVec | _ => 0)
+  (match a.disp with
+    | .int64 d => d.toBitVec
+    | .sub (.label l) _ => (A l).toBitVec
+    | .sub (.add (.label l) (.int64 d)) _ => (A l).toBitVec + d.toBitVec
+    | .sub (.sub (.label l) (.int64 d)) _ => (A l).toBitVec - d.toBitVec
+    | _ => 0)
 
 /-- The address forms that the translator accepts. -/
 def AddrOk (lab : String → Bool) (a : AddrExpr) : Prop := ∃ t r, addrBase lab t a = some r
@@ -70,6 +75,22 @@ theorem ea_eq [L : Labels] (hL : Agree A lab L) {a : AddrExpr} (ha : AddrOk lab 
     rfl
   · split at h
     · rename_i l hl
+      simp only [AddrExpr.interp, ea, ConstExpr.interp!, hL l hl]
+      show (BitVec.ofInt 64 _).setWidth 64 = _
+      rw [BitVec.setWidth_eq, BitVec.ofInt_add, BitVec.ofInt_add, ofInt_int64, ofInt_int64]
+      simp
+      bv_omega
+    · cases h
+  · split at h
+    · rename_i l d hl
+      simp only [AddrExpr.interp, ea, ConstExpr.interp!, hL l hl]
+      show (BitVec.ofInt 64 _).setWidth 64 = _
+      rw [BitVec.setWidth_eq, BitVec.ofInt_add, BitVec.ofInt_add, ofInt_int64, ofInt_int64]
+      simp
+      bv_omega
+    · cases h
+  · split at h
+    · rename_i l d hl
       simp only [AddrExpr.interp, ea, ConstExpr.interp!, hL l hl]
       show (BitVec.ofInt 64 _).setWidth 64 = _
       rw [BitVec.setWidth_eq, BitVec.ofInt_add, BitVec.ofInt_add, ofInt_int64, ofInt_int64]

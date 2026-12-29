@@ -183,6 +183,18 @@ theorem addrBase_steps {t : XReg} {m : AddrExpr} {c b d} (h : addrBase lab t m =
       simp only [M.exec, set_same, ea]
       rw [split12]; simp
     · cases h
+  · split at h
+    · cases h
+      refine ⟨_, ⟨_, rfl, _, rfl, rfl⟩, ?_, (Keep.set _ _ _ (by simp)).trans (Keep.set _ _ _ (by simp)), rfl, .inl rfl⟩
+      simp only [M.exec, set_same, ea]
+      rw [split12]; simp
+    · cases h
+  · split at h
+    · cases h
+      refine ⟨_, ⟨_, rfl, _, rfl, rfl⟩, ?_, (Keep.set _ _ _ (by simp)).trans (Keep.set _ _ _ (by simp)), rfl, .inl rfl⟩
+      simp only [M.exec, set_same, ea]
+      rw [split12]; simp [BitVec.sub_eq_add_neg]
+    · cases h
   · cases h
 
 theorem base_ne {t b : XReg} (h : Base t b) {x : XReg} (hx : x ∈ scr) (ht : t ≠ x) : b ≠ x := by

@@ -18,8 +18,10 @@ FLAGS = ("-S -O2 -fpie -mgeneral-regs-only -fcf-protection=none -fno-asynchronou
 c_files = "compiled", "signed_c", "wide_c", "narrow_c", "switches", "files_a", "files_b"
 compiled = {name: [name + ".c"] for name in c_files}
 compiled["narrow_O0"] = ["-O0", "-DNAME(f)=f##_O0", "narrow_c.c"]   # what follows FLAGS
+compiled["static_c"] = ["-DNAME(f)=f", "-DSTART=1", "static_c.c"]
+compiled["static_O0"] = ["-O0", "-DNAME(f)=f##_O0", "-DSTART=-9", "static_c.c"]
 sources = [here / f"{n}.s"
-           for n in ("hand", "rotate", "tables", "signed", "wide", "narrow", "bind_a", "bind_b", *compiled)]
+           for n in ("hand", "rotate", "tables", "signed", "wide", "narrow", "bind_a", "bind_b", "statics", *compiled)]
 
 
 def x86arm(files, out):
