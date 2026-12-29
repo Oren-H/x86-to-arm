@@ -124,6 +124,7 @@ def M.exec (A : String → Int64) (a : AState) : M → AState
   | .umulh d n m => a.set d (BitVec.ofNat 64 ((a.get n).toNat * (a.get m).toNat / 2 ^ 64))
   | .smulh d n m => a.set d ((BitVec.ofInt 128 ((a.get n).toInt * (a.get m).toInt)).extractLsb' 64 64)
   | .clz w d n => a.set d ((a.gw w n).clz.setWidth 64)
+  | .rbit w d n => a.set d ((a.gw w n).reverse.setWidth 64)
   | .rev w d n => a.set d ((revBytes w (a.gw w n)).setWidth 64)
   | .csel w d n m cc => a.set d ((if cc.interp a.fl then a.gw w n else a.gw w m).setWidth 64)
   | .csetn d cc => a.set d (if cc.interp a.fl then 0 else 1)
@@ -569,6 +570,9 @@ theorem goes_exec (m : M) (hm : m.isAlu) (hA : ∀ l, m.lab = some l → label! 
     simp only [M.arm, Operation.interp, MachineData.setRegOrZr, getZr]
   | clz w d n =>
     refine (goes_zr (.reg d) ((abs t).gw w n).clz t.status fun p next jmp => ?_).to rfl
+    simp only [M.arm, Operation.interp, MachineData.setRegOrZr, getZr]
+  | rbit w d n =>
+    refine (goes_zr (.reg d) ((abs t).gw w n).reverse t.status fun p next jmp => ?_).to rfl
     simp only [M.arm, Operation.interp, MachineData.setRegOrZr, getZr]
   | csel w d n m cc =>
     refine (goes_zr (.reg d) (if cc.interp t.status then (abs t).gw w n else (abs t).gw w m) t.status

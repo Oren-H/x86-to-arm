@@ -88,7 +88,7 @@ theorem label_at (h4 : Four bs.flatten) (h : trBlocks L p = some bs) (h0 : headL
 theorem sub_none (f : Live) : Live.sub .none f = true := by simp [Live.sub, Live.none]
 
 theorem Rel.weaken {f g : Live} {s : XData} {a : AState} (h : Rel f s a) (hg : g.sub f = true) : Rel g s a :=
-  ⟨h.reg, h.mem, h.fl.sub hg⟩
+  ⟨h.reg, h.mem, h.fl.sub hg, h.df⟩
 
 /-- The run on AArch64. -/
 abbrev RunA (Rd Wr : Nat → Prop) (bs : List (List ADir))
@@ -271,7 +271,7 @@ theorem call_next (h4 : Four bs.flatten) {m : Nat} {f : Live} {w : Width} (hlt :
     show ((arm bs).toExecutable.addrOf (idx bs m + 3)).toBitVec = ((arm bs).toExecutable.addrOf (idx bs (m + 1))).toBitVec
     rw [e3]; rfl
   refine ⟨g', { s with regs := s.regs.set64 .rsp ad, dmem := Mem.storeInt s.dmem ad 8 ra.toInt }, t3, _, _, _, ha,
-    ⟨fun q => ?_, ?_, ?_⟩, x1, x2, fun post hp => ?_⟩
+    ⟨fun q => ?_, ?_, ?_, hr.df⟩, x1, x2, fun post hp => ?_⟩
   · show (abs t3).reg _ = (s.regs.set64 .rsp ad).get64 q
     rw [ht3, set_other _ _ (by cases q <;> decide), ht]
     show ((abs t1).set (gpr .rsp) ad).reg (gpr q) = _
@@ -324,7 +324,7 @@ theorem ret_next {m : Nat} {f : Live} {w : Width} (hb : bs[m]? = some [.instr (M
   refine ⟨.none, _, t', _, _, _, .any _, ?_, x1, x2, fun post hp => r post (stepA_at (q := arm bs) hq1
     ⟨⟨_, _, hq1, rfl⟩, ?_⟩)⟩
   · rw [ht]
-    refine ⟨fun q => ?_, hr.mem, ⟨by simp [Live.none], by simp [Live.none], by simp [Live.none], by simp [Live.none]⟩⟩
+    refine ⟨fun q => ?_, hr.mem, ⟨by simp [Live.none], by simp [Live.none], by simp [Live.none], by simp [Live.none]⟩, hr.df⟩
     show (((abs t).set (gpr .rsp) _).set .X30 _).reg (gpr q) = (s.regs.set64 .rsp (ad + 8)).get64 q
     rw [set_other _ _ (by cases q <;> decide), xget_set]
     split

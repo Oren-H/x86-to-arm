@@ -18,7 +18,7 @@ theorem rel_reg {f live : Live} {s : XData} {a b : AState} (hr : Rel f s a) {r :
     (hk : Keep (gpr r :: scr) a b) {w : Width} (hw : isWide w = true) {v : w.type} (hv : b.reg (gpr r) = v.setWidth 64)
     {st : Kraken.X64.StatusFlags} (hf : FRel live st b.fl) :
     Rel live (rmSet A { s with status := st } (.reg (.low r w)) v) b := by
-  refine ⟨fun q => ?_, hk.mem.trans hr.mem, hf⟩
+  refine ⟨fun q => ?_, hk.mem.trans hr.mem, hf, hr.df⟩
   have h2 : ((rmSet A { s with status := st } (.reg (.low r w)) v).regs.get64 q) =
       if q = r then v.setWidth 64 else s.regs.get64 q := by
     cases w
@@ -45,7 +45,7 @@ theorem reg_sim {f live : Live} {s : XData} {a b : AState} (hr : Rel f s a) {r :
 
 theorem mid_of {f} {s : XData} {a b : AState} (hr : Rel f s a) {w : Width} {d : RegOrMem w}
     (hk : Keep (resReg d :: scr) a b) : Mid s d b := by
-  refine ⟨fun r hq => ?_, hk.mem.trans hr.mem⟩
+  refine ⟨fun r hq => ?_, hk.mem.trans hr.mem, hr.df⟩
   refine (hk.reg _ ?_).trans (hr.reg r)
   have := gpr_scr r
   simp only [List.mem_cons, not_or] at this ⊢
@@ -122,7 +122,7 @@ theorem movMem_sim {w : Width} {d : AddrExpr} {x : Operand w} {f live : Live} {c
   obtain ⟨a2, j1, j2, j3, j4, j5⟩ := addrMem_steps (A := A) (Rd := Rd) (Wr := Wr) h2 hr1.reg
   have hr2 := hr1.keep (j3.mono (by simp)) j4
   have hv : (a2.get x1).setWidth w.bits = opVal A s x := (congrArg _ (k5.keep (j3.mono (by simp)))).trans k2
-  refine ⟨rmSet A s (.mem d) (opVal A s x), _, (k1.append j1).append ⟨_, ⟨?_, ?_, rfl⟩, rfl⟩, ⟨hr2.reg, ?_, hr2.fl.sub hl⟩, ?_⟩
+  refine ⟨rmSet A s (.mem d) (opVal A s x), _, (k1.append j1).append ⟨_, ⟨?_, ?_, rfl⟩, rfl⟩, ⟨hr2.reg, ?_, hr2.fl.sub hl, hr2.df⟩, ?_⟩
   · rw [j2, memW_bytes]; exact q2
   · rw [j2, memW_bytes, hr2.mem]; exact q3
   · show Mem.storeInt a2.mem _ _ _ = Mem.storeInt s.dmem _ _ _
@@ -225,7 +225,7 @@ theorem push_sim {x : Operand .W64} {f live : Live} {c1 x1} (hl : live.sub f = t
   have k2 : a1.get x1 = opVal A s x := (BitVec.setWidth_eq _).symm.trans k2
   let ad : BitVec 64 := s.regs.get64 .rsp - 8
   refine ⟨{ s with regs := s.regs.set64 .rsp ad, dmem := Mem.storeInt s.dmem ad 8 (opVal A s x).toInt }, _,
-    k1.append ⟨_, ⟨?_, ?_, rfl⟩, rfl⟩, ⟨fun q => ?_, ?_, hr1.fl.sub hl⟩, ?_⟩
+    k1.append ⟨_, ⟨?_, ?_, rfl⟩, rfl⟩, ⟨fun q => ?_, ?_, hr1.fl.sub hl, hr1.df⟩, ?_⟩
   · rw [hr1.reg]; exact q2
   · rw [hr1.reg, hr1.mem]; exact q3
   · show (a1.set (gpr .rsp) _).reg (gpr q) = (s.regs.set64 .rsp ad).get64 q
@@ -248,7 +248,7 @@ theorem pop_sim {r : Reg64} {f live : Live} (hl : live.sub f = true) (hsp : r �
   obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp q3
   let ad : BitVec 64 := s.regs.get64 .rsp
   refine ⟨{ s with regs := (s.regs.set64 .rsp (ad + 8)).set64 r (memVal s.dmem ad .W64) }, _,
-    ⟨_, ⟨?_, v, ?_, rfl⟩, rfl⟩, ⟨fun q => ?_, hr.mem, hr.fl.sub hl⟩, ?_⟩
+    ⟨_, ⟨?_, v, ?_, rfl⟩, rfl⟩, ⟨fun q => ?_, hr.mem, hr.fl.sub hl, hr.df⟩, ?_⟩
   · rw [hr.reg]; exact q2
   · rw [hr.reg, hr.mem]; exact hv
   · show ((a.set (gpr .rsp) _).set (gpr r) _).reg (gpr q) = ((s.regs.set64 .rsp (ad + 8)).set64 r _).get64 q
@@ -277,7 +277,7 @@ theorem xchg_sim {r q : Reg64} {f live : Live} (hl : live.sub f = true) {s : XDa
     show a.set d _ = _
     simp [Alu.eval, AState.gw]
   refine ⟨(s.setReg (.low r .W64) (s.regs.get (.low q .W64))).setReg (.low q .W64) (s.regs.get (.low r .W64)), _,
-    steps_exec rfl (steps_exec rfl (steps_one _ rfl)), ⟨fun x => ?_, hr.mem, hr.fl.sub hl⟩, ?_⟩
+    steps_exec rfl (steps_exec rfl (steps_one _ rfl)), ⟨fun x => ?_, hr.mem, hr.fl.sub hl, hr.df⟩, ?_⟩
   · rw [mv, mv, mv]
     have n1 : TD ≠ gpr r := fun h => gpr_ne r (x := TD) (by simp) h.symm
     have n2 := gpr_ne q (x := TD) (by simp)
@@ -299,7 +299,7 @@ theorem xchg_sim {r q : Reg64} {f live : Live} (hl : live.sub f = true) {s : XDa
 
 theorem nop_sim {w : Width} {op : XOp w} {f live : Live} (hl : live.sub f = true) {s : XData} {a : AState}
     (hr : Rel f s a) (hn : XNext A lab op s s) : Sim A lab Rd Wr live op [.nop] s a :=
-  ⟨s, a, ⟨_, rfl, rfl⟩, ⟨hr.reg, hr.mem, hr.fl.sub hl⟩, hn⟩
+  ⟨s, a, ⟨_, rfl, rfl⟩, ⟨hr.reg, hr.mem, hr.fl.sub hl, hr.df⟩, hn⟩
 
 theorem invert_eq {cc u c} (h : cond cc = some (u, c)) (y : Kraken.AArch64.StatusFlags) :
     c.invert.interp y = !c.interp y := by

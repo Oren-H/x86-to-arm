@@ -1,4 +1,5 @@
 import X86Arm.Indirect
+import X86Arm.Loop
 
 /-!
 # The translated program
@@ -75,6 +76,12 @@ theorem dir_next (h4 : Four bs.flatten) (h : trBlocks L p = some bs)
     · exact jumpInd_next hl ht hb hr x1 x2
     · exact callInd_next hl h4 ht hb hr x1 x2
     · exact callInd_next hl h4 ht hb hr x1 x2
+    · split at ht
+      · rename_i h1; cases ht; exact rep_next h4 (movs_round _) hlt h1 hb hr (fun p next jmp => movs_eq hr.df p next jmp) x1 x2
+      · cases ht
+    · split at ht
+      · rename_i h1; cases ht; exact rep_next h4 (stos_round _) hlt h1 hb hr (fun p next jmp => stos_eq hr.df p next jmp) x1 x2
+      · cases ht
     · cases ht; exact ret_next hb hr x1 x2
     · simp only [Option.bind_eq_some_iff] at ht
       obtain ⟨c, h1, ht⟩ := ht

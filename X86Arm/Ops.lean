@@ -93,7 +93,7 @@ theorem binary_sim (o : Bin) {w : Width} {d : RegOrMem w} {x : Operand w} {f liv
 
 theorem Rel.status {f live : Live} {s : XData} {a b : AState} (h : Rel f s a) (hk : Keep scr a b)
     {st : Kraken.X64.StatusFlags} (hf : FRel live st b.fl) : Rel live { s with status := st } b :=
-  ⟨fun r => (hk.reg _ (gpr_scr r)).trans (h.reg r), hk.mem.trans h.mem, hf⟩
+  ⟨fun r => (hk.reg _ (gpr_scr r)).trans (h.reg r), hk.mem.trans h.mem, hf, h.df⟩
 
 
 theorem cmp_sim {w : Width} {d : RegOrMem w} {x : Operand w} {f live : Live} {l : Loc} {c1 x1}

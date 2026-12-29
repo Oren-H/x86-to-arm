@@ -19,11 +19,13 @@ structure FRel (f : Live) (x : Kraken.X64.StatusFlags) (y : Kraken.AArch64.Statu
   n : f.sf = true → y.n = x.sf
   v : f.of = true → y.v = x.of
 
-/-- **The relation**: registers, memory and the live flags agree. -/
+/-- **The relation**: registers, memory and the live flags agree. AArch64 has no direction flag, so it has to be clear,
+as the calling convention of x86-64 wants it at every call; no translated instruction sets it. -/
 structure Rel (f : Live) (s : XData) (a : AState) : Prop where
   reg : ∀ r, a.reg (gpr r) = s.regs.get64 r
   mem : a.mem = s.dmem
   fl : FRel f s.status a.fl
+  df : s.df = false
 
 /-- Only registers in `S` change, and perhaps flags. -/
 structure Keep (S : List XReg) (a b : AState) : Prop where
@@ -55,7 +57,7 @@ theorem FRel.sub {f g : Live} {x y} (h : FRel f x y) (hs : g.sub f = true) : FRe
   constructor <;> intro h <;> simp_all
 
 theorem Rel.keep {f s} {a b : AState} (h : Rel f s a) (hk : Keep scr a b) (hf : b.fl = a.fl) : Rel f s b :=
-  ⟨fun r => (hk.reg _ (gpr_scr r)).trans (h.reg r), hk.mem.trans h.mem, hf ▸ h.fl⟩
+  ⟨fun r => (hk.reg _ (gpr_scr r)).trans (h.reg r), hk.mem.trans h.mem, hf ▸ h.fl, h.df⟩
 
 /-! ## Reading and writing registers -/
 
@@ -380,6 +382,7 @@ theorem Res.low {w : Width} {v : w.type} {x : BitVec 64} (h : Res w v x) : x.set
 structure Mid {w : Width} (s : XData) (d : RegOrMem w) (a : AState) : Prop where
   reg : ∀ r, gpr r ≠ resReg d → a.reg (gpr r) = s.regs.get64 r
   mem : a.mem = s.dmem
+  df : s.df = false
 
 theorem replaceLow8 (x : BitVec 64) (v : BitVec 8) :
     x.replaceLow v = (x &&& ~~~0xff#64) ||| v.setWidth 64 := by
@@ -404,7 +407,7 @@ theorem writeBack_steps {w : Width} {d : RegOrMem w} {m e} (h : writeBack d m = 
     have wide (h1 : resReg (.reg (.low r w) : RegOrMem w) = gpr r)
         (h2 : ∀ q, ((s.setReg (.low r w) v).regs.get64 q) = if q = r then a.reg (gpr r) else s.regs.get64 q) :
         Rel live (rmSet A s (.reg (.low r w)) v) a := by
-      refine ⟨fun q => ?_, hm.mem, hf⟩
+      refine ⟨fun q => ?_, hm.mem, hf, hm.df⟩
       show _ = (s.setReg (.low r w) v).regs.get64 q
       rw [h2 q]
       split
@@ -414,7 +417,7 @@ theorem writeBack_steps {w : Width} {d : RegOrMem w} {m e} (h : writeBack d m = 
       simp only [resReg, h]; exact fun h => gpr_scr r (by rw [h]; simp))
     cases w
     · cases h
-      refine ⟨_, ⟨_, rfl, rfl⟩, fun q => ?_, hm.mem, hf⟩
+      refine ⟨_, ⟨_, rfl, rfl⟩, fun q => ?_, hm.mem, hf, hm.df⟩
       have hv : (a.reg TD).setWidth 8 = v := hv
       show (a.set (gpr r) _).reg (gpr q) = (s.regs.set64 r (BitVec.replaceLow (s.regs.get64 r) v)).get64 q
       rw [xget_set, replaceLow8, ← old rfl, ← hv]
@@ -424,7 +427,7 @@ theorem writeBack_steps {w : Width} {d : RegOrMem w} {m e} (h : writeBack d m = 
         rw [set_other _ _ fun h => hq (gpr_inj.mp h)]
         exact hm.reg q fun h => gpr_scr q (h ▸ by simp [resReg, isWide])
     · cases h
-      refine ⟨_, ⟨_, rfl, rfl⟩, fun q => ?_, hm.mem, hf⟩
+      refine ⟨_, ⟨_, rfl, rfl⟩, fun q => ?_, hm.mem, hf, hm.df⟩
       have hv : (a.reg TD).setWidth 16 = v := hv
       show (a.set (gpr r) _).reg (gpr q) = (s.regs.set64 r (BitVec.replaceLow (s.regs.get64 r) v)).get64 q
       rw [xget_set, replaceLow16, ← old rfl, ← hv]
@@ -448,7 +451,7 @@ theorem writeBack_steps {w : Width} {d : RegOrMem w} {m e} (h : writeBack d m = 
     obtain ⟨b', i', he, hx, hb⟩ := hd x rfl
     cases he
     obtain ⟨hw1, hw2⟩ := hw
-    refine ⟨_, ⟨_, ⟨?_, ?_, rfl⟩, rfl⟩, fun q => ?_, ?_, hf⟩
+    refine ⟨_, ⟨_, ⟨?_, ?_, rfl⟩, rfl⟩, fun q => ?_, ?_, hf, hm.df⟩
     · rw [hx, memW_bytes]; exact hw1
     · rw [hx, memW_bytes, hm.mem]; exact hw2
     · exact hm.reg q fun h => gpr_scr q (h ▸ by simp [resReg])
@@ -472,7 +475,7 @@ theorem dst_steps {w : Width} {d : RegOrMem w} {l : Loc} {k e : List M} (h1 : fe
   obtain ⟨a2, h21, h22, h23, h24⟩ := hk a1 h13 h14 h12
   have hr1 := hr.keep (h13.mono (by simp)) h14
   have hmid : Mid { s with status := st } d a2 := by
-    refine ⟨fun r hq => ?_, h23.mem.trans hr1.mem⟩
+    refine ⟨fun r hq => ?_, h23.mem.trans hr1.mem, hr.df⟩
     rw [h23.reg _ ?_]
     · exact hr1.reg r
     · have := gpr_scr r

@@ -317,6 +317,23 @@ def stepKeepC (op : Alu) (live : Live) (x : XReg) (a : XRegOrXzr) : Option (List
   some ([.movz T1 1 0, .alu op .W64 x a (.reg T1)] ++
     if live.zf || live.sf then [.csetn T1 .CS, .subi T1 T1 1 false, .adcs .W64 .XZR (.reg x) (.reg T1)] else [])
 
+/-- An operation that writes one bit of a register. -/
+inductive BitOp | set | reset | flip
+  deriving DecidableEq, Repr
+
+/-- `bt` of a 32- or 64-bit register: `C` becomes the negation of the bit `i` of `a`, the other flags are open. The bit
+goes to the top of `T1`, with zeros below it, and `0 - T1` borrows if it is 1. -/
+def bitTest (w : Width) (a i : XRegOrXzr) : List M :=
+  [.alu .lsrv (rw w) T1 a i, .lsli (rw w) T1 (.reg T1) ⟨(rw w).bits - 1, by cases w <;> decide⟩,
+    .subs (rw w) .XZR .XZR (.reg T1)]
+
+/-- `d := d` with its bit `i` set, cleared or flipped. -/
+def bitWrite (op : BitOp) (w : Width) (d : XReg) (i : XRegOrXzr) : List M :=
+  [.movz T2 1 0, .alu .lslv (rw w) T2 (.reg T2) i] ++ match op with
+    | .set => [.alu .orr (rw w) d (.reg d) (.reg T2)]
+    | .reset => [.alu .orr (rw w) d (.reg d) (.reg T2), .alu .eor (rw w) d (.reg d) (.reg T2)]
+    | .flip => [.alu .eor (rw w) d (.reg d) (.reg T2)]
+
 /-- One bit of a long division of `TD:TS` by `b`, where `TD < b`: the next bit of the quotient comes into `TS`. -/
 def divStep (b : XRegOrXzr) : List M :=
   [.adds .W64 (.reg TS) (.reg TS) (.reg TS), .adcs .W64 (.reg TD) (.reg TD) (.reg TD), .csetn T1 .CC,
@@ -374,6 +391,14 @@ def imulCode (w : Width) (b : XRegOrXzr) : Option (List M) :=
       .alu .orr .W32 (gpr .rax) .XZR (.reg TD)]
   | .W8 => some (mulByte true b)
   | .W16 => none
+
+/-- `movs` and `stos` once. The direction flag is clear, so the pointers go up. -/
+def movsCode (w : Width) : List M :=
+  [.ld (memW w) TD (gpr .rsi) (.scaled 0), .st (memW w) (.reg TD) (gpr .rdi) (.scaled 0),
+    .addi (gpr .rsi) (gpr .rsi) (BitVec.ofNat 12 w.bytes) false, .addi (gpr .rdi) (gpr .rdi) (BitVec.ofNat 12 w.bytes) false]
+def stosCode (w : Width) : List M :=
+  [.st (memW w) (.reg (gpr .rax)) (gpr .rdi) (.scaled 0),
+    .addi (gpr .rdi) (gpr .rdi) (BitVec.ofNat 12 w.bytes) false]
 
 /-- The code and the register of a divisor: its own, or `TA`, which the divisions leave alone. -/
 def divisor (lab : String → Bool) {w : Width} : RegOrMem w → Option (List M × XReg)
@@ -547,8 +572,34 @@ def trOp (lab : String → Bool) (f live : Live) {w : Width} : XOp w → Option 
     some (l.code ++ [.alu .orr (rw w) TS .XZR (.reg l.reg), .clz (rw w) TD (.reg TS),
       .movz T1 (BitVec.ofNat 16 (w.bits - 1)) 0, .alu .sub (rw w) TD (.reg T1) (.reg TD),
       .subsi (rw w) .XZR TS 0, .csel .W64 (gpr r) (.reg (gpr r)) (.reg TD) .EQ])
+  | .bsf (.low r _) s => do
+    if live.cf || live.of || live.sf || !isWide w then none else
+    let l ← fetch lab TS s
+    -- a source of 0 leaves the destination
+    some (l.code ++ [.alu .orr (rw w) TS .XZR (.reg l.reg), .rbit (rw w) TD (.reg TS), .clz (rw w) TD (.reg TD),
+      .subsi (rw w) .XZR TS 0, .csel .W64 (gpr r) (.reg (gpr r)) (.reg TD) .EQ])
+  | .tzcnt (.low r _) s => do
+    if live ≠ .none || !isWide w then none else
+    let l ← fetch lab TS s
+    some (l.code ++ [.rbit (rw w) TD (.reg l.reg), .clz (rw w) (gpr r) (.reg TD)])
+  | .movs false => keep (some (movsCode w))
+  | .stos false => keep (some (stosCode w))
+  -- it is clear already
+  | .cld => keep (some [.nop])
+  -- one bit of a register; in memory the bit may lie outside the operand, so that is not here
+  | .bt (.reg (.low r _)) i => do
+    if live.zf || live.sf || live.of || !isWide w then none else
+    let (c, x) ← fetchSrc lab i
+    some (c ++ bitTest w (.reg (gpr r)) x)
+  | .bts (.reg (.low r _)) i => bitWr .set r i
+  | .btr (.reg (.low r _)) i => bitWr .reset r i
+  | .btc (.reg (.low r _)) i => bitWr .flip r i
   | _ => none
 where
+  bitWr (op : BitOp) (r : Reg64) (i : Operand w) : Option (List M) := do
+    if live ≠ .none || !isWide w then none else
+    let (c, x) ← fetchSrc lab i
+    some (c ++ bitWrite op w (gpr r) x)
   /-- No flag changes: what is live after is live before. -/
   keep (c : Option (List M)) : Option (List M) := if live.sub f then c else none
 
@@ -590,6 +641,13 @@ def callInd (lab : String → Bool) (live : Live) (o : RegOrMem .W64) : Option (
     else none
   | none => none
 
+/-- `rep`: `c` as often as `rcx` says, which counts down to 0. The jumps go by the distance: over the loop if the count
+is 0, and back to the start of `c`. -/
+def repeated (c : List M) : List ADir :=
+  ins (.CBZ (xr _ (gpr .rcx)) (.int64 (.ofNat (4 * (c.length + 3))))) ::
+    ((c ++ [M.subi (gpr .rcx) (gpr .rcx) 1 false]).map (fun m => .instr m.arm) ++
+      [ins (.CBNZ (xr _ (gpr .rcx)) (.int64 (-.ofNat (4 * (c.length + 1)))))])
+
 /-- One directive. `f` holds the flags that are live before it, `live` those that are live after it. -/
 def trDir (L : LabelLive) (f live : Live) (d : XDir) : Option (List ADir) :=
   match d with
@@ -597,7 +655,7 @@ def trDir (L : LabelLive) (f live : Live) (d : XDir) : Option (List ADir) :=
   | .byteArray b => if f = .none ∧ live = .none then some [.byteArray b] else none
   | .word n e => if f = .none ∧ live = .none ∧ wordOk n e then (trConst L e).map fun e => [.word n e] else none
   | .align a none => if (a == 0) = false ∧ f = .none ∧ live = .none then some [.align a none] else none
-  | .instr (.regular .W64 _ op) =>
+  | .instr (.regular .W64 w op) =>
     match op with
     | .jcc cc l =>
       match cond cc, L l with
@@ -619,6 +677,8 @@ def trDir (L : LabelLive) (f live : Live) (d : XDir) : Option (List ADir) :=
     | .jmp (.mem a) => jumpInd (fun l => L l = some .none) (.mem a)
     | .call (.reg r) => callInd (fun l => L l = some .none) live (.reg r)
     | .call (.mem a) => callInd (fun l => L l = some .none) live (.mem a)
+    | .movs true => if live.sub f then some (repeated (movsCode w)) else none
+    | .stos true => if live.sub f then some (repeated (stosCode w)) else none
     | .ret => some [.instr (M.pop .X30 (gpr .rsp)).arm, ins (.RET (xr _ .X30))]
     | op => (trOp (fun l => L l = some .none) f live op).bind fun c =>
       if c.isEmpty then none else some (c.map fun m => .instr m.arm)

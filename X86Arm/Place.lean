@@ -92,6 +92,11 @@ theorem callInd_shape {L lab f live g o b i} (h : callInd lab g o = some b) : Sh
     · cases h
   · cases h
 
+theorem repeated_shape {L f live i} (c : List M) : Shape L f live (.instr i) (repeated c) := by
+  refine .instr (by simp [repeated]) fun x hx => ?_
+  simp only [repeated, List.mem_cons, List.mem_append, List.mem_map, List.not_mem_nil, or_false] at hx
+  rcases hx with rfl | ⟨m, _, rfl⟩ | rfl <;> exact ⟨_, rfl⟩
+
 theorem trDir_shape {L : LabelLive} {f live d b} (h : trDir L f live d = some b) : Shape L f live d b := by
   unfold trDir at h
   split at h
@@ -129,6 +134,12 @@ theorem trDir_shape {L : LabelLive} {f live d b} (h : trDir L f live d = some b)
     · exact jumpInd_shape h
     · exact callInd_shape h
     · exact callInd_shape h
+    · split at h
+      · cases h; exact repeated_shape _
+      · cases h
+    · split at h
+      · cases h; exact repeated_shape _
+      · cases h
     · cases h; exact .instr (by simp) (by simp [ins])
     · simp only [Option.bind_eq_some_iff] at h
       obtain ⟨c, _, h⟩ := h

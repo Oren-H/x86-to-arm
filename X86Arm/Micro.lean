@@ -61,6 +61,8 @@ inductive M
   | umulh (d : XReg) (n m : XRegOrXzr)
   | smulh (d : XReg) (n m : XRegOrXzr)
   | clz (w : RegWidth) (d : XReg) (n : XRegOrXzr)
+  /-- the bits in reverse order -/
+  | rbit (w : RegWidth) (d : XReg) (n : XRegOrXzr)
   | rev (w : RegWidth) (d : XReg) (n : XRegOrXzr)
   | csel (w : RegWidth) (d : XReg) (n m : XRegOrXzr) (cc : CondCode)
   /-- `d := if cc then 0 else 1` -/
@@ -175,6 +177,7 @@ def M.arm : M → AInstr
   | .umulh d n m => ⟨.W64, .UMULH (xr _ d) (zr _ n) (zr _ m)⟩
   | .smulh d n m => ⟨.W64, .SMULH (xr _ d) (zr _ n) (zr _ m)⟩
   | .clz w d n => ⟨w, .CLZ (xr w d) (zr w n)⟩
+  | .rbit w d n => ⟨w, .RBIT (xr w d) (zr w n)⟩
   | .rev w d n => ⟨w, .REV (xr w d) (zr w n)⟩
   | .csel w d n m cc => ⟨w, .CSEL (xr w d) (zr w n) (zr w m) cc⟩
   | .csetn d cc => ⟨.W64, .CSINC (xr _ d) (zr _ .XZR) (zr _ .XZR) cc⟩

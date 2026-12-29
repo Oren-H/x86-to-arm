@@ -229,7 +229,7 @@ theorem imul_narrow_sim {w : Width} {o : Option (RegOrMem w)} {d : RegOrMem w} {
   obtain ⟨a4, m1, m2⟩ := writeBack_steps (A := A) (Rd := Rd) (Wr := Wr) (live := live)
     (s := { s with status := openSt a3.fl ov ov }) (d := (.reg (.low r w) : RegOrMem w)) (m := none) (e := [.bfi (gpr r) (.reg TD) (half w)])
     (by cases w <;> first | (cases hw; done) | rfl)
-    ⟨fun q _ => (hk.reg _ (gpr_scr q)).trans (hr.reg q), hk.mem.trans hr.mem⟩ (fun _ h => by cases h) trivial (v := v) (by
+    ⟨fun q _ => (hk.reg _ (gpr_scr q)).trans (hr.reg q), hk.mem.trans hr.mem, hr.df⟩ (fun _ h => by cases h) trivial (v := v) (by
       rw [Res, if_neg (by simp [hw]), hres, e3, low_mul _ _ _ (by cases w <;> first | (cases hw; done) | decide)]
       exact congr (congrArg _ j2) i2) (frel_open hc ho a3.fl ov ov)
   refine ⟨_, a4, (k1.append j1).append (steps_exec rfl m1), m2, fun hL Rd Wr Ex post p nx jmp h => ?_⟩

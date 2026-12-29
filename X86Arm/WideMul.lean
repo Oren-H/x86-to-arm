@@ -130,7 +130,7 @@ theorem byte_sim (signed : Bool) {op : XOp .W8} {x : RegOrMem .W8} {f live : Liv
   obtain ⟨a5, m1, m2⟩ := writeBack_steps (A := A) (Rd := Rd) (Wr := Wr) (live := live)
     (s := { s with status := openSt a4.fl c c }) (d := (.reg (.low .rax .W16) : RegOrMem .W16)) (m := none)
     (e := [.bfi (gpr .rax) (.reg TD) true]) rfl
-    ⟨fun q _ => (hk.reg _ (gpr_scr q)).trans (hr.reg q), hk.mem.trans hr.mem⟩ (fun _ h => by cases h) trivial (v := v) (by
+    ⟨fun q _ => (hk.reg _ (gpr_scr q)).trans (hr.reg q), hk.mem.trans hr.mem, hr.df⟩ (fun _ h => by cases h) trivial (v := v) (by
       show (a4.reg TD).setWidth 16 = v
       rw [e4, ← hv, BitVec.setWidth_setWidth_of_le _ (by decide)]) (frel_open hc ho a4.fl c c)
   exact ⟨_, a5, k1.append (steps_exec (ha ..) (steps_exec (ha ..) (steps_exec rfl m1))), m2,

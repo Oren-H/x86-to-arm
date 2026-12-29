@@ -112,7 +112,7 @@ theorem push_return (h4 : Four bs.flatten) {i : Nat} (hq0 : (arm bs)[i]? = some 
     rw [o3, z3, o2, z2, o1, z1]
     show (l.start + .ofNat ((arm bs).toExecutable.sizeBefore i)).toBitVec + _ = _
     simp [BitVec.add_assoc]
-  refine ⟨t2, ⟨fun q => ?_, by rw [ht], by rw [ht]; exact hr.fl⟩, fun q h1 h2 => ?_, fun post hp => ?_⟩
+  refine ⟨t2, ⟨fun q => ?_, by rw [ht], by rw [ht]; exact hr.fl, hr.df⟩, fun q h1 h2 => ?_, fun post hp => ?_⟩
   · show (abs t2).reg _ = (s.regs.set64 .rsp ad).get64 q
     rw [ht]
     show ((abs t1).set (gpr .rsp) ad).reg (gpr q) = _
@@ -180,7 +180,7 @@ theorem callInd_next (h4 : Four bs.flatten) {m : Nat} {f : Live} {w : Width} {o 
   let t3 : AData := { t2 with regs := t2.regs.setRegOrZr (xr .W64 .X30) ra }
   have ht3 : abs t3 = (abs t2).set .X30 ra := setZr t2 .W64 (.reg .X30) ra
   refine ⟨.none, _, t3, _, _, _, .any _, Rel.weaken (f := f) ⟨fun q => ?_, by rw [ht3]; exact k1.mem, by
-    rw [ht3]; exact k1.fl⟩ (sub_none _), x1, x2,
+    rw [ht3]; exact k1.fl, k1.df⟩ (sub_none _), x1, x2,
     fun post hp => r post (r2 post (stepA_at (q := arm bs) hq2 ⟨⟨_, _, hq2, rfl⟩, ?_⟩))⟩
   · rw [ht3, set_other _ _ (by cases q <;> decide)]; exact k1.reg q
   · let v := BitVec.ofInt 64 ((arm bs).toExecutable.addrOf (idx bs m + k.code.length + 3)).toInt

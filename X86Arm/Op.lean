@@ -2,6 +2,8 @@ import X86Arm.SignedDiv
 import X86Arm.WideMul
 import X86Arm.Narrow
 import X86Arm.Rotate
+import X86Arm.BitOps
+import X86Arm.Strings
 
 /-!
 # Every operation that `trOp` translates is simulated
@@ -234,6 +236,40 @@ theorem trOp_sim {w : Width} (op : XOp w) {f live : Live} {c} (h : trOp lab f li
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨l, h1, rfl⟩ := h
     exact bsr_sim hg.1.1.1 hg.1.1.2 hg.1.2 hg.2 h1 hr hx
+  · split at h
+    · cases h
+    rename_i hg
+    simp only [Bool.or_eq_true, Bool.not_eq_true', not_or, Bool.not_eq_false, Bool.not_eq_true] at hg
+    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+    obtain ⟨l, h1, rfl⟩ := h
+    exact bsf_sim hg.1.1.1 hg.1.1.2 hg.1.2 hg.2 h1 hr hx
+  · split at h
+    · cases h
+    rename_i hg
+    simp only [Bool.or_eq_true, Bool.not_eq_true', not_or, Bool.not_eq_false, decide_eq_true_eq, ne_eq,
+      Decidable.not_not] at hg
+    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+    obtain ⟨l, h1, rfl⟩ := h
+    exact tzcnt_sim hg.1 hg.2 h1 hr hx
+  · obtain ⟨hl, h⟩ := keep_some h
+    cases h
+    exact round_sim (movs_round w) (fun p next jmp => movs_eq hr.df p next jmp) hl hr hx
+  · obtain ⟨hl, h⟩ := keep_some h
+    cases h
+    exact round_sim (stos_round w) (fun p next jmp => stos_eq hr.df p next jmp) hl hr hx
+  · obtain ⟨hl, h⟩ := keep_some h
+    cases h
+    exact ⟨{ s with df := false }, a, ⟨_, rfl, rfl⟩, ⟨hr.reg, hr.mem, hr.fl.sub hl, rfl⟩, fun hL Rd Wr Ex post p next jmp h => h⟩
+  · split at h
+    · cases h
+    rename_i hg
+    simp only [Bool.or_eq_true, Bool.not_eq_true', not_or, Bool.not_eq_false, Bool.not_eq_true] at hg
+    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+    obtain ⟨⟨c1, x1⟩, h1, rfl⟩ := h
+    exact bt_sim hg.1.1.1 hg.1.1.2 hg.1.2 hg.2 h1 hr hx
+  · exact bitWr_sim .set h hr hx
+  · exact bitWr_sim .reset h hr hx
+  · exact bitWr_sim .flip h hr hx
   · cases h
 
 end X86Arm

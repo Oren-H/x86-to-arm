@@ -81,7 +81,7 @@ theorem reg_rel2 {f live : Live} {s : XData} {a b : AState} (hr : Rel f s a) {r 
     (hk : Keep (gpr r :: gpr q :: scr) a b) {u v : BitVec 64} (hu : b.reg (gpr r) = u) (hv : b.reg (gpr q) = v)
     {st : Kraken.X64.StatusFlags} (hf : FRel live st b.fl) :
     Rel live { s with regs := (s.regs.set64 r u).set64 q v, status := st } b := by
-  refine ⟨fun x => ?_, hk.mem.trans hr.mem, hf⟩
+  refine ⟨fun x => ?_, hk.mem.trans hr.mem, hf, hr.df⟩
   show _ = ((s.regs.set64 r u).set64 q v).get64 x
   rw [xget_set, xget_set]
   split
@@ -252,7 +252,7 @@ theorem bsr_sim {w : Width} {x : RegOrMem w} {r : Reg64} {f live : Live} {l : Lo
   refine ⟨_, b, k1.append i1, ?_, next⟩
   by_cases h0 : (v == 0) = true
   · rw [if_pos h0] at i3 ⊢
-    refine ⟨fun q => ?_, hk.mem.trans hr.mem, hf⟩
+    refine ⟨fun q => ?_, hk.mem.trans hr.mem, hf, hr.df⟩
     by_cases hq : q = r
     · subst q; exact i3.trans (hr1.reg r)
     · refine (hk.reg _ ?_).trans (hr.reg q)

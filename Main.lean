@@ -154,7 +154,8 @@ def labelFirst (l : String) : String :=
 
 /-- The instruction as Kraken's parser wants it. It has no `*` before the target of an indirect jump or call. Without
 it, `jmp *f` would become `jmp f`, so the `*` goes only where a register or a memory operand with one follows. `notrack`
-is about Intel's shadow stack and does not change where the jump goes. -/
+is about Intel's shadow stack and does not change where the jump goes. `rep bsf` has the bytes of `tzcnt`; gcc writes it
+where a source of 0, for which older processors do a `bsf`, does not matter. -/
 def instruction (l : String) : Option String :=
   let l := labelFirst (l.replace "@PLT" "")
   -- other names of three moves
@@ -164,6 +165,8 @@ def instruction (l : String) : Option String :=
   let word (l : String) : String × String :=
     let w := (l.splitOn " ").headD ""
     (w, (l.drop w.length).trimAscii.toString)
+  if (word l).1 == "rep" && (word (word l).2).1 == "bsfq" then some s!"tzcntq {(word (word l).2).2}" else
+  if (word l).1 == "rep" && (word (word l).2).1 == "bsfl" then some s!"tzcntl {(word (word l).2).2}" else
   let notrack := (word l).1 == "notrack"
   let (w, rest) := if notrack then word (word l).2 else word l
   if !rest.startsWith "*" then (if notrack then none else some l) else
@@ -214,6 +217,8 @@ def readFile (file : String) (init : Input) : IO Input := do
       | some .text =>
         if l == "cltd" then out := { out with text := out.text ++ (opDirs cltd).toArray.map fun d => (s, .dir d) }
         else if l == "cqto" then out := { out with text := out.text ++ (opDirs cqto).toArray.map fun d => (s, .dir d) }
+        else if l == "leave" then
+          out := { out with text := out.text ++ #["movq %rbp, %rsp", "popq %rbp"].map fun i => (s, .ins i) }
         else
           let some i := instruction l | s.fail "this jump or call is not supported"
           out := out.push (s, .ins i) .text
@@ -402,6 +407,8 @@ def renameOp {w : Width} (r : String → String) : Operation w → Operation w
   | .div x => .div (renameRm r x)
   | .idiv x => .idiv (renameRm r x)
   | .bsr d x => .bsr d (renameRm r x)
+  | .bsf d x => .bsf d (renameRm r x)
+  | .tzcnt d x => .tzcnt d (renameRm r x)
   | o => o
 
 def renameDir (r : String → String) : XDir → XDir
@@ -425,9 +432,13 @@ def bindLabels (defs : Defs) : Src × XDir → IO (Src × XDir)
 
 /-! ## Printing -/
 
+/-- A distance from the instruction itself. The assembler would read `#12` as an absolute address. -/
+def away (d : Int64) : String := if d < 0 then s!".-{d.toInt.natAbs}" else s!".+{d}"
+
 def showDir : ADir → String
-  -- the assembler reads `adr x30, #12` as an absolute address
-  | .instr ⟨.W64, .ADR _ (.int64 12)⟩ => "    adr x30, .+12"
+  | .instr ⟨.W64, .ADR r (.int64 d)⟩ => s!"    adr {Kraken.AArch64.Print.regOrZr r}, {away d}"
+  | .instr ⟨.W64, .CBZ r (.int64 d)⟩ => s!"    cbz {Kraken.AArch64.Print.regOrZr r}, {away d}"
+  | .instr ⟨.W64, .CBNZ r (.int64 d)⟩ => s!"    cbnz {Kraken.AArch64.Print.regOrZr r}, {away d}"
   | .label l => s!"{l}:"
   | .align a none => s!"    .balign {a}"
   | .byteArray b => if b.data.all (· == 0) then s!"    .zero {b.size}" else "    " ++ toString (.byteArray b : ADir)

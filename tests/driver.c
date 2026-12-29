@@ -32,7 +32,14 @@ static u64 call(void *f, u64 a, u64 b, u64 c, u64 d) { return ((u64 (*)(u64, u64
   X(offsets, 64) X(far, 64) X(commons, 64) X(by_table, 64) X(elements, 64) X(fields, 64) X(pointer, 64) X(counter, 64) \
   X(elements_O0, 64) X(fields_O0, 64) X(pointer_O0, 64) X(counter_O0, 64) \
   X(pointed, 64) X(called, 64) X(jumped, 64) X(walk, 64) X(lengths, 64) X(operate, 64) X(cells, 64) X(search, 64) \
-  X(lengths_Os, 64) X(operate_Os, 64) X(cells_Os, 64) X(search_Os, 64)
+  X(lengths_Os, 64) X(operate_Os, 64) X(cells_Os, 64) X(search_Os, 64) \
+  X(copy_b, 64) X(over_b, 64) X(back_b, 64) X(fill_b, 64) X(once_b, 64) X(copy_w, 64) X(over_w, 64) X(back_w, 64) \
+  X(fill_w, 64) X(once_w, 64) X(copy_l, 64) X(over_l, 64) X(back_l, 64) X(fill_l, 64) X(once_l, 64) X(copy_q, 64) \
+  X(over_q, 64) X(back_q, 64) X(fill_q, 64) X(once_q, 64) X(first_q, 64) X(trail_q, 64) X(test_q, 64) \
+  X(write_q, 64) X(first_l, 64) X(trail_l, 64) X(test_l, 64) X(write_l, 64) X(frame, 64) X(structs, 64) \
+  X(odds, 64) X(variable, 64) X(bitset, 64) X(positions, 64) X(vowels, 64) X(structs_O0, 64) X(odds_O0, 64) \
+  X(variable_O0, 64) X(bitset_O0, 64) X(positions_O0, 64) X(vowels_O0, 64) X(structs_Os, 64) X(odds_Os, 64) \
+  X(variable_Os, 64) X(bitset_Os, 64) X(positions_Os, 64) X(vowels_Os, 64)
 #define NARROW(X, O) \
   X(short_arith##O, 64) X(char_arith##O, 64) X(short_const##O, 64) X(char_const##O, 64) X(char_const2##O, 64) \
   X(char_quot5##O, 64) X(short_quot3##O, 64) X(short_quot10##O, 64) X(char_quot3##O, 64) X(short_powers##O, 64) \
