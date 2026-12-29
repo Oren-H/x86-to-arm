@@ -333,12 +333,12 @@ uchar_shift:
 short_div:
 	movl	%esi, %eax
 	testw	%si, %si
-	je	.Lnarrow_c_18
+	je	.L18
 	movswl	%di, %eax
 	movswl	%si, %esi
 	cltd
 	idivl	%esi
-.Lnarrow_c_18:
+.L18:
 	ret
 	.size	short_div, .-short_div
 	.p2align 4
@@ -444,22 +444,22 @@ char_to_short:
 	.type	sum_short, @function
 sum_short:
 	testq	%rsi, %rsi
-	jle	.Lnarrow_c_26
+	jle	.L26
 	leaq	(%rdi,%rsi,2), %rcx
 	xorl	%eax, %eax
 	.p2align 4,,10
 	.p2align 3
-.Lnarrow_c_25:
+.L25:
 	leaq	(%rax,%rax,2), %rdx
 	movswq	(%rdi), %rax
 	addq	$2, %rdi
 	addq	%rdx, %rax
 	cmpq	%rcx, %rdi
-	jne	.Lnarrow_c_25
+	jne	.L25
 	ret
 	.p2align 4,,10
 	.p2align 3
-.Lnarrow_c_26:
+.L26:
 	xorl	%eax, %eax
 	ret
 	.size	sum_short, .-sum_short
@@ -468,23 +468,23 @@ sum_short:
 	.type	sum_char, @function
 sum_char:
 	testl	%esi, %esi
-	jle	.Lnarrow_c_31
+	jle	.L31
 	movslq	%esi, %rsi
 	xorl	%eax, %eax
 	leaq	(%rdi,%rsi), %rcx
 	.p2align 4,,10
 	.p2align 3
-.Lnarrow_c_30:
+.L30:
 	leal	(%rax,%rax,2), %edx
 	movsbl	(%rdi), %eax
 	addq	$1, %rdi
 	addl	%edx, %eax
 	cmpq	%rcx, %rdi
-	jne	.Lnarrow_c_30
+	jne	.L30
 	ret
 	.p2align 4,,10
 	.p2align 3
-.Lnarrow_c_31:
+.L31:
 	xorl	%eax, %eax
 	ret
 	.size	sum_char, .-sum_char
@@ -493,20 +493,20 @@ sum_char:
 	.type	max_short, @function
 max_short:
 	testq	%rsi, %rsi
-	jle	.Lnarrow_c_36
+	jle	.L36
 	leaq	(%rdi,%rsi,2), %rcx
 	andl	$1, %esi
 	movl	$-32768, %eax
-	je	.Lnarrow_c_35
+	je	.L35
 	movzwl	(%rdi), %edx
 	cmpw	%dx, %ax
 	cmovl	%edx, %eax
 	addq	$2, %rdi
 	cmpq	%rcx, %rdi
-	je	.Lnarrow_c_43
+	je	.L43
 	.p2align 4,,10
 	.p2align 3
-.Lnarrow_c_35:
+.L35:
 	movzwl	(%rdi), %edx
 	cmpw	%dx, %ax
 	cmovl	%edx, %eax
@@ -515,14 +515,14 @@ max_short:
 	cmovl	%edx, %eax
 	addq	$4, %rdi
 	cmpq	%rcx, %rdi
-	jne	.Lnarrow_c_35
+	jne	.L35
 	ret
 	.p2align 4,,10
 	.p2align 3
-.Lnarrow_c_36:
+.L36:
 	movl	$-32768, %eax
 	ret
-.Lnarrow_c_43:
+.L43:
 	ret
 	.size	max_short, .-max_short
 	.p2align 4
@@ -530,25 +530,25 @@ max_short:
 	.type	dot, @function
 dot:
 	testl	%edx, %edx
-	jle	.Lnarrow_c_47
+	jle	.L47
 	movslq	%edx, %rdx
 	xorl	%eax, %eax
 	xorl	%r8d, %r8d
 	.p2align 4,,10
 	.p2align 3
-.Lnarrow_c_46:
+.L46:
 	movswl	(%rdi,%rax,2), %ecx
 	movsbl	(%rsi,%rax), %r9d
 	addq	$1, %rax
 	imull	%r9d, %ecx
 	addl	%ecx, %r8d
 	cmpq	%rax, %rdx
-	jne	.Lnarrow_c_46
+	jne	.L46
 	movl	%r8d, %eax
 	ret
 	.p2align 4,,10
 	.p2align 3
-.Lnarrow_c_47:
+.L47:
 	xorl	%r8d, %r8d
 	movl	%r8d, %eax
 	ret
@@ -559,11 +559,11 @@ dot:
 scale:
 	movl	%edx, %r8d
 	testq	%rsi, %rsi
-	jle	.Lnarrow_c_49
+	jle	.L49
 	leaq	(%rdi,%rsi,2), %rsi
 	.p2align 4,,10
 	.p2align 3
-.Lnarrow_c_51:
+.L51:
 	movswl	(%rdi), %edx
 	addq	$2, %rdi
 	movl	%edx, %ecx
@@ -583,8 +583,8 @@ scale:
 	subl	%edx, %eax
 	movw	%ax, -2(%rdi)
 	cmpq	%rsi, %rdi
-	jne	.Lnarrow_c_51
-.Lnarrow_c_49:
+	jne	.L51
+.L49:
 	ret
 	.size	scale, .-scale
 	.p2align 4
@@ -592,11 +592,11 @@ scale:
 	.type	fade, @function
 fade:
 	testq	%rsi, %rsi
-	jle	.Lnarrow_c_53
+	jle	.L53
 	addq	%rdi, %rsi
 	.p2align 4,,10
 	.p2align 3
-.Lnarrow_c_55:
+.L55:
 	movzbl	(%rdi), %eax
 	testb	%al, %al
 	leal	3(%rax), %edx
@@ -606,8 +606,8 @@ fade:
 	subl	%edx, %eax
 	movb	%al, -1(%rdi)
 	cmpq	%rdi, %rsi
-	jne	.Lnarrow_c_55
-.Lnarrow_c_53:
+	jne	.L55
+.L53:
 	ret
 	.size	fade, .-fade
 	.ident	"GCC: (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0"

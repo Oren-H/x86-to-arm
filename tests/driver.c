@@ -26,7 +26,9 @@ static u64 call(void *f, u64 a, u64 b, u64 c, u64 d) { return ((u64 (*)(u64, u64
   X(imul64, 64) X(imul32, 64) X(mul64, 64) X(mul32, 64) X(mulbranch, 64) \
   X(high_signed, 64) X(high_unsigned, 64) X(halves, 64) X(high_mixed, 64) X(long7, 64) X(long10, 64) X(long1000, 64) \
   X(long_minus3, 64) X(long_powers, 64) X(long_big, 64) X(int_constants, 64) X(int_powers, 64) X(ulong_constants, 64) \
-  X(digits, 64) X(year, 64) X(signext, 64) X(shift8, 64) X(shift16, 64) X(mulnarrow, 64)
+  X(digits, 64) X(year, 64) X(signext, 64) X(shift8, 64) X(shift16, 64) X(mulnarrow, 64) \
+  X(bind_a, 64) X(bind_b, 64) X(uses_a, 64) X(uses_b, 64) X(jumps_a, 64) X(jumps_b, 64) \
+  X(files_a, 64) X(files_b, 64) X(files_ab, 64)
 #define NARROW(X, O) \
   X(short_arith##O, 64) X(char_arith##O, 64) X(short_const##O, 64) X(char_const##O, 64) X(char_const2##O, 64) \
   X(char_quot5##O, 64) X(short_quot3##O, 64) X(short_quot10##O, 64) X(char_quot3##O, 64) X(short_powers##O, 64) \

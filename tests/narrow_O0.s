@@ -586,15 +586,15 @@ short_div_O0:
 	movw	%dx, -4(%rbp)
 	movw	%ax, -8(%rbp)
 	cmpw	$0, -8(%rbp)
-	je	.Lnarrow_O0_32
+	je	.L32
 	movswl	-4(%rbp), %eax
 	movswl	-8(%rbp), %ecx
 	cltd
 	idivl	%ecx
-	jmp	.Lnarrow_O0_34
-.Lnarrow_O0_32:
+	jmp	.L34
+.L32:
 	movl	$0, %eax
-.Lnarrow_O0_34:
+.L34:
 	popq	%rbp
 	ret
 	.size	short_div_O0, .-short_div_O0
@@ -616,46 +616,46 @@ short_compare_O0:
 	movzbl	%al, %edx
 	movzwl	-4(%rbp), %eax
 	cmpw	-8(%rbp), %ax
-	jg	.Lnarrow_O0_36
+	jg	.L36
 	movl	$2, %eax
-	jmp	.Lnarrow_O0_37
-.Lnarrow_O0_36:
+	jmp	.L37
+.L36:
 	movl	$0, %eax
-.Lnarrow_O0_37:
+.L37:
 	addl	%eax, %edx
 	movzwl	-12(%rbp), %eax
 	cmpw	-16(%rbp), %ax
-	jnb	.Lnarrow_O0_38
+	jnb	.L38
 	movl	$4, %eax
-	jmp	.Lnarrow_O0_39
-.Lnarrow_O0_38:
+	jmp	.L39
+.L38:
 	movl	$0, %eax
-.Lnarrow_O0_39:
+.L39:
 	addl	%eax, %edx
 	movzwl	-12(%rbp), %eax
 	cmpw	%ax, -4(%rbp)
-	jne	.Lnarrow_O0_40
+	jne	.L40
 	movl	$8, %eax
-	jmp	.Lnarrow_O0_41
-.Lnarrow_O0_40:
+	jmp	.L41
+.L40:
 	movl	$0, %eax
-.Lnarrow_O0_41:
+.L41:
 	addl	%edx, %eax
 	cmpw	$1000, -4(%rbp)
-	jle	.Lnarrow_O0_42
+	jle	.L42
 	movl	$16, %edx
-	jmp	.Lnarrow_O0_43
-.Lnarrow_O0_42:
+	jmp	.L43
+.L42:
 	movl	$0, %edx
-.Lnarrow_O0_43:
+.L43:
 	addl	%edx, %eax
 	cmpw	$-5, -8(%rbp)
-	jge	.Lnarrow_O0_44
+	jge	.L44
 	movl	$32, %edx
-	jmp	.Lnarrow_O0_45
-.Lnarrow_O0_44:
+	jmp	.L45
+.L44:
 	movl	$0, %edx
-.Lnarrow_O0_45:
+.L45:
 	addl	%edx, %eax
 	movslq	%eax, %rcx
 	movzwl	-8(%rbp), %edx
@@ -686,46 +686,46 @@ char_compare_O0:
 	movzbl	%al, %edx
 	movzbl	-4(%rbp), %eax
 	cmpb	-8(%rbp), %al
-	jg	.Lnarrow_O0_48
+	jg	.L48
 	movl	$2, %eax
-	jmp	.Lnarrow_O0_49
-.Lnarrow_O0_48:
+	jmp	.L49
+.L48:
 	movl	$0, %eax
-.Lnarrow_O0_49:
+.L49:
 	addl	%eax, %edx
 	movzbl	-12(%rbp), %eax
 	cmpb	-16(%rbp), %al
-	jnb	.Lnarrow_O0_50
+	jnb	.L50
 	movl	$4, %eax
-	jmp	.Lnarrow_O0_51
-.Lnarrow_O0_50:
+	jmp	.L51
+.L50:
 	movl	$0, %eax
-.Lnarrow_O0_51:
+.L51:
 	addl	%eax, %edx
 	movzbl	-12(%rbp), %eax
 	cmpb	%al, -4(%rbp)
-	jne	.Lnarrow_O0_52
+	jne	.L52
 	movl	$8, %eax
-	jmp	.Lnarrow_O0_53
-.Lnarrow_O0_52:
+	jmp	.L53
+.L52:
 	movl	$0, %eax
-.Lnarrow_O0_53:
+.L53:
 	addl	%edx, %eax
 	cmpb	$100, -4(%rbp)
-	jle	.Lnarrow_O0_54
+	jle	.L54
 	movl	$16, %edx
-	jmp	.Lnarrow_O0_55
-.Lnarrow_O0_54:
+	jmp	.L55
+.L54:
 	movl	$0, %edx
-.Lnarrow_O0_55:
+.L55:
 	addl	%edx, %eax
 	cmpb	$-5, -8(%rbp)
-	jge	.Lnarrow_O0_56
+	jge	.L56
 	movl	$32, %edx
-	jmp	.Lnarrow_O0_57
-.Lnarrow_O0_56:
+	jmp	.L57
+.L56:
 	movl	$0, %edx
-.Lnarrow_O0_57:
+.L57:
 	addl	%edx, %eax
 	movslq	%eax, %rcx
 	movzbl	-8(%rbp), %edx
@@ -789,8 +789,8 @@ sum_short_O0:
 	movq	%rsi, -32(%rbp)
 	movq	$0, -8(%rbp)
 	movq	$0, -16(%rbp)
-	jmp	.Lnarrow_O0_64
-.Lnarrow_O0_65:
+	jmp	.L64
+.L65:
 	movq	-8(%rbp), %rdx
 	movq	%rdx, %rax
 	addq	%rax, %rax
@@ -804,10 +804,10 @@ sum_short_O0:
 	addq	%rdx, %rax
 	movq	%rax, -8(%rbp)
 	addq	$1, -16(%rbp)
-.Lnarrow_O0_64:
+.L64:
 	movq	-16(%rbp), %rax
 	cmpq	-32(%rbp), %rax
-	jl	.Lnarrow_O0_65
+	jl	.L65
 	movq	-8(%rbp), %rax
 	popq	%rbp
 	ret
@@ -821,8 +821,8 @@ sum_char_O0:
 	movl	%esi, -28(%rbp)
 	movl	$0, -4(%rbp)
 	movl	$0, -8(%rbp)
-	jmp	.Lnarrow_O0_68
-.Lnarrow_O0_69:
+	jmp	.L68
+.L69:
 	movl	-4(%rbp), %edx
 	movl	%edx, %eax
 	addl	%eax, %eax
@@ -836,10 +836,10 @@ sum_char_O0:
 	addl	%ecx, %eax
 	movl	%eax, -4(%rbp)
 	addl	$1, -8(%rbp)
-.Lnarrow_O0_68:
+.L68:
 	movl	-8(%rbp), %eax
 	cmpl	-28(%rbp), %eax
-	jl	.Lnarrow_O0_69
+	jl	.L69
 	movl	-4(%rbp), %eax
 	popq	%rbp
 	ret
@@ -853,27 +853,27 @@ max_short_O0:
 	movq	%rsi, -32(%rbp)
 	movw	$-32768, -2(%rbp)
 	movq	$0, -16(%rbp)
-	jmp	.Lnarrow_O0_72
-.Lnarrow_O0_74:
+	jmp	.L72
+.L74:
 	movq	-16(%rbp), %rax
 	leaq	(%rax,%rax), %rdx
 	movq	-24(%rbp), %rax
 	addq	%rdx, %rax
 	movzwl	(%rax), %eax
 	cmpw	%ax, -2(%rbp)
-	jge	.Lnarrow_O0_73
+	jge	.L73
 	movq	-16(%rbp), %rax
 	leaq	(%rax,%rax), %rdx
 	movq	-24(%rbp), %rax
 	addq	%rdx, %rax
 	movzwl	(%rax), %eax
 	movw	%ax, -2(%rbp)
-.Lnarrow_O0_73:
+.L73:
 	addq	$1, -16(%rbp)
-.Lnarrow_O0_72:
+.L72:
 	movq	-16(%rbp), %rax
 	cmpq	-32(%rbp), %rax
-	jl	.Lnarrow_O0_74
+	jl	.L74
 	movzwl	-2(%rbp), %eax
 	popq	%rbp
 	ret
@@ -888,8 +888,8 @@ dot_O0:
 	movl	%edx, -36(%rbp)
 	movl	$0, -4(%rbp)
 	movl	$0, -8(%rbp)
-	jmp	.Lnarrow_O0_77
-.Lnarrow_O0_78:
+	jmp	.L77
+.L78:
 	movl	-8(%rbp), %eax
 	cltq
 	leaq	(%rax,%rax), %rdx
@@ -906,10 +906,10 @@ dot_O0:
 	imull	%edx, %eax
 	addl	%eax, -4(%rbp)
 	addl	$1, -8(%rbp)
-.Lnarrow_O0_77:
+.L77:
 	movl	-8(%rbp), %eax
 	cmpl	-36(%rbp), %eax
-	jl	.Lnarrow_O0_78
+	jl	.L78
 	movl	-4(%rbp), %eax
 	popq	%rbp
 	ret
@@ -923,8 +923,8 @@ scale_O0:
 	movq	%rsi, -32(%rbp)
 	movl	%edx, -36(%rbp)
 	movq	$0, -8(%rbp)
-	jmp	.Lnarrow_O0_81
-.Lnarrow_O0_82:
+	jmp	.L81
+.L82:
 	movq	-8(%rbp), %rax
 	leaq	(%rax,%rax), %rdx
 	movq	-24(%rbp), %rax
@@ -961,10 +961,10 @@ scale_O0:
 	movl	%ecx, %edx
 	movw	%dx, (%rax)
 	addq	$1, -8(%rbp)
-.Lnarrow_O0_81:
+.L81:
 	movq	-8(%rbp), %rax
 	cmpq	-32(%rbp), %rax
-	jl	.Lnarrow_O0_82
+	jl	.L82
 	nop
 	nop
 	popq	%rbp
@@ -978,8 +978,8 @@ fade_O0:
 	movq	%rdi, -24(%rbp)
 	movq	%rsi, -32(%rbp)
 	movq	$0, -8(%rbp)
-	jmp	.Lnarrow_O0_84
-.Lnarrow_O0_85:
+	jmp	.L84
+.L85:
 	movq	-8(%rbp), %rdx
 	movq	-24(%rbp), %rax
 	addq	%rdx, %rax
@@ -1000,10 +1000,10 @@ fade_O0:
 	movl	%ecx, %edx
 	movb	%dl, (%rax)
 	addq	$1, -8(%rbp)
-.Lnarrow_O0_84:
+.L84:
 	movq	-8(%rbp), %rax
 	cmpq	-32(%rbp), %rax
-	jl	.Lnarrow_O0_85
+	jl	.L85
 	nop
 	nop
 	popq	%rbp

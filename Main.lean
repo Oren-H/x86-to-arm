@@ -9,9 +9,9 @@ import Kraken.AArch64.Print
 
     x86arm FILE.s ... [-o OUT.s]
 
-reads the files (GNU syntax, AT&T operands) as ONE program, runs `translateProgram` on it and prints the answer as
-assembly text for the GNU assembler. The labels that a `.globl` names are the entries of
-`translateProgram_returns` (`X86Arm/WholeProgram.lean`).
+reads the files (GNU syntax, AT&T operands) as ONE program, where a label without `.globl` belongs to its file, runs
+`translateProgram` on it and prints the answer as assembly text for the GNU assembler. The labels that a `.globl` names
+are the entries of `translateProgram_returns` (`X86Arm/WholeProgram.lean`).
 
 The program of that theorem is the code of all files, then `.rodata`, `.data` and `.bss`, with an `.align` between each
 two, for which a placement may take any size. Two things are left out of it: alignments inside the code, which only move
@@ -45,7 +45,8 @@ structure Input where
   rodata : Array (Src × Item) := #[]
   data : Array (Src × Item) := #[]
   bss : Array (Src × Item) := #[]
-  globals : Array String := #[]
+  /-- What the `.globl`s name, each with its file. -/
+  globals : Array (String × String) := #[]
 
 def Input.push (i : Input) (x : Src × Item) : Sec → Input
   | .text => { i with text := i.text.push x }
@@ -168,8 +169,10 @@ def readFile (file : String) (init : Input) : IO Input := do
     let line := uncomment raw
     let s : Src := ⟨file, n, line⟩
     let (labels, l) := splitLabels line
-    if let some k := sec then
-      for x in labels do out := out.push (s, .dir (.label x)) k
+    match sec with
+    | some k => for x in labels do out := out.push (s, .dir (.label x)) k
+    -- a use of it would mean the label of another file
+    | none => if labels.any isLabel then s.fail "a label in a section that is left out"
     if l.isEmpty then continue
     let w := (l.splitOn " ").headD ""
     let rest := (l.drop w.length).trimAscii.toString
@@ -183,13 +186,15 @@ def readFile (file : String) (init : Input) : IO Input := do
         else
           let some i := instruction l | s.fail "this jump or call is not supported"
           out := out.push (s, .ins i) .text
-      | none => continue
       | _ => s.fail "an instruction outside .text"
       continue
     if [".file", ".ident", ".type", ".size", ".local"].contains w || w.startsWith ".cfi_" then continue
-    if w == ".globl" || w == ".global" then out := { out with globals := out.globals ++ args.toArray }; continue
+    if w == ".globl" || w == ".global" then
+      out := { out with globals := out.globals ++ args.toArray.map (file, ·) }
+      continue
     if [".text", ".data", ".bss"].contains w && rest.isEmpty then sec ← section? s w; continue
     if w == ".section" then sec ← section? s (args.headD ""); continue
+    if [".comm", ".lcomm", ".weak", ".set", ".equ"].contains w then s.fail "not supported"
     let some k := sec | continue
     if [".align", ".balign", ".p2align"].contains w then
       let some (.ofNat a) := number (args.headD "") | s.fail "not a number"
@@ -242,6 +247,137 @@ def parse (items : Array (Src × Item)) : IO (Array (Src × XDir)) := do
       k := k + 1
   return out
 
+/-! ## The labels of several files
+
+The translator wants every label once, but two files may both have a `.L2` or a `static` function `f`. For the GNU tools
+a label without `.globl` belongs to its file. So where files share a name, each of them that has no `.globl` for it gets
+a new name for its own label; every other label keeps its name. -/
+
+/-- A label: its file, whether that file has a `.globl` for it, and its name in the program. -/
+structure Def where
+  file : String
+  global : Bool
+  name : String
+
+/-- The labels that the files define, by the names that they have there. -/
+abbrev Defs := Std.HashMap String (List Def)
+
+def definitions (globals : Array (String × String)) (ds : Array (Src × XDir)) : IO Defs := do
+  let globl : Std.HashSet (String × String) := .ofArray globals
+  let mut defs : Defs := {}
+  let mut taken : Std.HashSet String := .ofArray (globals.map (·.2))
+  for (s, d) in ds do
+    for l in d.usedLabels do taken := taken.insert l
+    if let .label l := d then
+      let g := globl.contains (s.file, l)
+      let others := defs.getD l []
+      -- a name that starts with a digit cannot get a new one here
+      if others.any (fun o => o.file == s.file || (o.global && g)) || (!others.isEmpty && !isLabel l) then
+        s.fail "this label is defined twice"
+      defs := defs.insert l (others ++ [⟨s.file, g, l⟩])
+      taken := taken.insert l
+  for (s, d) in ds do
+    if let .label l := d then
+      let same := defs.getD l []
+      if same.length > 1 && !globl.contains (s.file, l) then
+        let mut k := same.findIdx (·.file == s.file) + 1
+        while taken.contains s!"{l}.{k}" do k := k + 1
+        let new := s!"{l}.{k}"
+        taken := taken.insert new
+        defs := defs.insert l (same.map fun o => if o.file == s.file then { o with name := new } else o)
+  return defs
+
+/-- The label that `l` means in the file of `s`: the one of that file, else the one with `.globl`, else the only one.
+The GNU linker would refuse the last. -/
+def meant (defs : Defs) (s : Src) (l : String) : IO String := do
+  let same := defs.getD l []
+  if let some d := same.find? (·.file == s.file) then return d.name
+  if let some d := same.find? (·.global) then return d.name
+  match same with
+  | [d] => return d.name
+  | [] => s.fail s!"the label {l} is not defined in these files"
+  | _ => s.fail s!"several other files define {l}, and none has a .globl for it"
+
+section
+open Kraken.X64
+
+def renameConst (r : String → String) : ConstExpr → ConstExpr
+  | .label l => .label (r l)
+  | .add a b => .add (renameConst r a) (renameConst r b)
+  | .sub a b => .sub (renameConst r a) (renameConst r b)
+  | c => c
+
+def renameAddr (r : String → String) (a : AddrExpr) : AddrExpr := { a with disp := renameConst r a.disp }
+
+def renameRm {w : Width} (r : String → String) : RegOrMem w → RegOrMem w
+  | .mem a => .mem (renameAddr r a)
+  | x => x
+
+def renameOperand {w : Width} (r : String → String) : Operand w → Operand w
+  | .regOrMem x => .regOrMem (renameRm r x)
+  | .imm c => .imm (renameConst r c)
+
+/-- The labels of an operation. One that is not here keeps them, and `bindLabels` finds that out. -/
+def renameOp {w : Width} (r : String → String) : Operation w → Operation w
+  | .jcc c l => .jcc c (r l)
+  | .jmp (.rel c) => .jmp (.rel (renameConst r c))
+  | .jmp (.mem a) => .jmp (.mem (renameAddr r a))
+  | .call (.rel c) => .call (.rel (renameConst r c))
+  | .call (.mem a) => .call (.mem (renameAddr r a))
+  | .lea d a => .lea d (renameAddr r a)
+  | .prefetch h a => .prefetch h (renameAddr r a)
+  | .mov d x => .mov (renameRm r d) (renameOperand r x)
+  | .movzx d x => .movzx (renameRm r d) (renameRm r x)
+  | .movsx d x => .movsx (renameRm r d) (renameRm r x)
+  | .cmovcc c d x => .cmovcc c d (renameRm r x)
+  | .setcc c d => .setcc c (renameRm r d)
+  | .push x => .push (renameOperand r x)
+  | .add d x => .add (renameRm r d) (renameOperand r x)
+  | .adc d x => .adc (renameRm r d) (renameOperand r x)
+  | .sub d x => .sub (renameRm r d) (renameOperand r x)
+  | .sbb d x => .sbb (renameRm r d) (renameOperand r x)
+  | .and d x => .and (renameRm r d) (renameOperand r x)
+  | .or d x => .or (renameRm r d) (renameOperand r x)
+  | .xor d x => .xor (renameRm r d) (renameOperand r x)
+  | .cmp d x => .cmp (renameRm r d) (renameOperand r x)
+  | .test d x => .test (renameRm r d) (renameOperand r x)
+  | .inc d => .inc (renameRm r d)
+  | .dec d => .dec (renameRm r d)
+  | .neg d => .neg (renameRm r d)
+  | .not d => .not (renameRm r d)
+  | .shl d c => .shl (renameRm r d) c
+  | .shr d c => .shr (renameRm r d) c
+  | .sar d c => .sar (renameRm r d) c
+  | .rol d c => .rol (renameRm r d) c
+  | .ror d c => .ror (renameRm r d) c
+  | .rorx d x c => .rorx d (renameRm r x) c
+  | .imul d x y => .imul (d.map (renameRm r)) (renameRm r x) (renameOperand r y)
+  | .imul1 x => .imul1 (renameRm r x)
+  | .mul x => .mul (renameRm r x)
+  | .div x => .div (renameRm r x)
+  | .idiv x => .idiv (renameRm r x)
+  | .bsr d x => .bsr d (renameRm r x)
+  | o => o
+
+def renameDir (r : String → String) : XDir → XDir
+  | .instr (.regular a w o) => .instr (.regular a w (renameOp r o))
+  | .word b c => .word b (renameConst r c)
+  | d => d
+end
+
+/-- The directive with the labels that it means. After a renaming, all its labels have to be the new ones, and the way
+back has to lead to the original. -/
+def bindLabels (defs : Defs) : Src × XDir → IO (Src × XDir)
+  | (s, .label l) => return (s, .label (← meant defs s l))
+  | (s, d) => do
+    let old := d.usedLabels
+    let new ← old.mapM (meant defs s)
+    if new == old then return (s, d)
+    let change (a b : List String) (l : String) := ((a.zip b).lookup l).getD l
+    let d' := renameDir (change old new) d
+    if d'.usedLabels != new || renameDir (change new old) d' != d then s.fail "a label cannot be renamed here"
+    return (s, d')
+
 /-! ## Printing -/
 
 def showDir : ADir → String
@@ -266,21 +402,16 @@ def translateFiles (files : List String) : IO (Array String) := do
   let gap : Src × XDir := (⟨"", 0, ""⟩, .align 4096 none)
   let code ← parse input.text
   let data ← [input.rodata, input.data, input.bss].mapM parse
+  let defs ← definitions input.globals (data.foldl (· ++ ·) code)
+  let code ← code.mapM (bindLabels defs)
+  let data ← data.mapM (·.mapM (bindLabels defs))
+  let globals := input.globals.map (·.2)
   let all := data.foldl (init := code) fun p d => (p.push gap) ++ d
   let p := all.map (·.2)
-  -- the labels: each one there, and once
-  let mut seen : Std.HashMap String Unit := {}
-  for (s, d) in all do
-    if let .label l := d then
-      if seen.contains l then s.fail "this label is defined twice"
-      seen := seen.insert l ()
-  for (s, d) in all do
-    for l in Kraken.X64.Program.usedLabels [d] do
-      unless seen.contains l do s.fail s!"the label {l} is not defined in these files"
   let (live, labels) := analyse p {}
   let L : LabelLive := (labels[·]?)
   let entries := code.toList.filterMap fun (_, d) => match d with
-    | .label l => if input.globals.contains l then some l else none
+    | .label l => if globals.contains l then some l else none
     | _ => none
   match translateProgram (fun i => (live[i]?).getD .none) L entries p.toList with
   | none =>
@@ -297,10 +428,10 @@ def translateFiles (files : List String) : IO (Array String) := do
     let e3 := q.size - bs; let e2 := e3 - 1 - da; let e1 := e2 - 1 - ro
     let part a b := (q.extract a b).toList
     IO.eprintln s!"{p.size - 3} directives became {q.size - 3}; {entries.length} entries"
-    let mut out := showPart "    .text" "function" input.globals (part 0 (e1 - 1))
-    if ro > 0 then out := out ++ showPart "    .section .rodata" "object" input.globals (part e1 (e2 - 1))
-    if da > 0 then out := out ++ showPart "    .data" "object" input.globals (part e2 (e3 - 1))
-    if bs > 0 then out := out ++ showPart "    .bss" "object" input.globals (part e3 q.size)
+    let mut out := showPart "    .text" "function" globals (part 0 (e1 - 1))
+    if ro > 0 then out := out ++ showPart "    .section .rodata" "object" globals (part e1 (e2 - 1))
+    if da > 0 then out := out ++ showPart "    .data" "object" globals (part e2 (e3 - 1))
+    if bs > 0 then out := out ++ showPart "    .bss" "object" globals (part e3 q.size)
     return out.push "    .section .note.GNU-stack,\"\",%progbits"
 
 def main (args : List String) : IO UInt32 := do

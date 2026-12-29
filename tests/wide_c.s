@@ -332,11 +332,11 @@ ulong_constants:
 digits:
 	xorl	%eax, %eax
 	testq	%rdi, %rdi
-	je	.Lwide_c_18
+	je	.L18
 	movabsq	$7378697629483820647, %rsi
 	.p2align 4,,10
 	.p2align 3
-.Lwide_c_17:
+.L17:
 	leaq	(%rax,%rax,2), %rcx
 	movq	%rdi, %rax
 	imulq	%rsi
@@ -350,11 +350,11 @@ digits:
 	leaq	(%rdi,%rcx), %rax
 	movq	%rdx, %rdi
 	testq	%rdx, %rdx
-	jne	.Lwide_c_17
+	jne	.L17
 	ret
 	.p2align 4,,10
 	.p2align 3
-.Lwide_c_18:
+.L18:
 	ret
 	.size	digits, .-digits
 	.p2align 4
@@ -363,7 +363,7 @@ digits:
 year:
 	movq	%rdi, %rcx
 	testq	%rdi, %rdi
-	js	.Lwide_c_23
+	js	.L23
 	movabsq	$4137408090565272301, %rax
 	imulq	%rdi
 	movq	%rdi, %rax
@@ -371,7 +371,7 @@ year:
 	sarq	$15, %rdx
 	movq	%rdx, %rdi
 	subq	%rax, %rdi
-.Lwide_c_22:
+.L22:
 	imulq	$-146097, %rdi, %r8
 	addq	%rcx, %r8
 	movabsq	$3234497591006606311, %rcx
@@ -406,7 +406,7 @@ year:
 	ret
 	.p2align 4,,10
 	.p2align 3
-.Lwide_c_23:
+.L23:
 	leaq	-146096(%rdi), %rsi
 	movabsq	$4137408090565272301, %rax
 	imulq	%rsi
@@ -414,7 +414,7 @@ year:
 	sarq	$15, %rdx
 	movq	%rdx, %rdi
 	subq	%rsi, %rdi
-	jmp	.Lwide_c_22
+	jmp	.L22
 	.size	year, .-year
 	.ident	"GCC: (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0"
 	.section	.note.GNU-stack,"",@progbits

@@ -5,19 +5,19 @@
 	.type	quot64, @function
 quot64:
 	testq	%rsi, %rsi
-	je	.Lsigned_c_2
+	je	.L2
 	movabsq	$-9223372036854775808, %rdx
 	cmpq	%rdx, %rdi
-	jne	.Lsigned_c_5
+	jne	.L5
 	cmpq	$-1, %rsi
-	jne	.Lsigned_c_5
+	jne	.L5
 	xorl	%esi, %esi
-.Lsigned_c_2:
+.L2:
 	movq	%rsi, %rax
 	ret
 	.p2align 4,,10
 	.p2align 3
-.Lsigned_c_5:
+.L5:
 	movq	%rdi, %rax
 	cqto
 	idivq	%rsi
@@ -30,19 +30,19 @@ quot64:
 	.type	rem64, @function
 rem64:
 	testq	%rsi, %rsi
-	je	.Lsigned_c_11
+	je	.L11
 	movabsq	$-9223372036854775808, %rcx
 	cmpq	%rcx, %rdi
-	jne	.Lsigned_c_14
+	jne	.L14
 	cmpq	$-1, %rsi
-	jne	.Lsigned_c_14
+	jne	.L14
 	xorl	%esi, %esi
-.Lsigned_c_11:
+.L11:
 	movq	%rsi, %rax
 	ret
 	.p2align 4,,10
 	.p2align 3
-.Lsigned_c_14:
+.L14:
 	movq	%rdi, %rax
 	cqto
 	idivq	%rsi
@@ -56,17 +56,17 @@ rem64:
 quot32:
 	xorl	%edx, %edx
 	testl	%esi, %esi
-	je	.Lsigned_c_18
+	je	.L18
 	cmpl	$-2147483648, %edi
-	jne	.Lsigned_c_23
+	jne	.L23
 	cmpl	$-1, %esi
-	jne	.Lsigned_c_23
-.Lsigned_c_18:
+	jne	.L23
+.L18:
 	movq	%rdx, %rax
 	ret
 	.p2align 4,,10
 	.p2align 3
-.Lsigned_c_23:
+.L23:
 	movl	%edi, %eax
 	cltd
 	idivl	%esi
@@ -80,17 +80,17 @@ quot32:
 rem32:
 	xorl	%edx, %edx
 	testl	%esi, %esi
-	je	.Lsigned_c_26
+	je	.L26
 	cmpl	$-2147483648, %edi
-	jne	.Lsigned_c_31
+	jne	.L31
 	cmpl	$-1, %esi
-	jne	.Lsigned_c_31
-.Lsigned_c_26:
+	jne	.L31
+.L26:
 	movq	%rdx, %rax
 	ret
 	.p2align 4,,10
 	.p2align 3
-.Lsigned_c_31:
+.L31:
 	movl	%edi, %eax
 	cltd
 	idivl	%esi
@@ -104,18 +104,18 @@ rem32:
 both64:
 	xorl	%edx, %edx
 	testl	%esi, %esi
-	je	.Lsigned_c_34
+	je	.L34
 	movabsq	$-9223372036854775808, %rcx
 	cmpq	%rcx, %rdi
-	jne	.Lsigned_c_39
+	jne	.L39
 	cmpl	$-1, %esi
-	jne	.Lsigned_c_39
-.Lsigned_c_34:
+	jne	.L39
+.L34:
 	movq	%rdx, %rax
 	ret
 	.p2align 4,,10
 	.p2align 3
-.Lsigned_c_39:
+.L39:
 	movq	%rdi, %rax
 	movslq	%esi, %rsi
 	cqto
@@ -132,12 +132,12 @@ both32:
 	movl	(%rsi), %ecx
 	xorl	%edx, %edx
 	testl	%ecx, %ecx
-	je	.Lsigned_c_42
+	je	.L42
 	cmpl	$-1, %ecx
-	jne	.Lsigned_c_47
+	jne	.L47
 	cmpl	$-2147483648, %edi
-	je	.Lsigned_c_42
-.Lsigned_c_47:
+	je	.L42
+.L47:
 	movl	%edi, %eax
 	cltd
 	idivl	%ecx
@@ -145,7 +145,7 @@ both32:
 	movslq	%edx, %rdx
 	imulq	$1000003, %rax, %rax
 	addq	%rax, %rdx
-.Lsigned_c_42:
+.L42:
 	movq	%rdx, %rax
 	ret
 	.size	both32, .-both32
@@ -155,24 +155,24 @@ both32:
 floordiv:
 	xorl	%eax, %eax
 	testq	%rsi, %rsi
-	je	.Lsigned_c_49
+	je	.L49
 	movabsq	$-9223372036854775808, %rdx
 	cmpq	%rdx, %rdi
-	jne	.Lsigned_c_54
+	jne	.L54
 	cmpq	$-1, %rsi
-	je	.Lsigned_c_49
-.Lsigned_c_54:
+	je	.L49
+.L54:
 	movq	%rdi, %rax
 	cqto
 	idivq	%rsi
 	movq	%rsi, %rdx
 	imulq	%rax, %rdx
 	cmpq	%rdi, %rdx
-	je	.Lsigned_c_49
+	je	.L49
 	leaq	-1(%rax), %rdx
 	xorq	%rdi, %rsi
 	cmovs	%rdx, %rax
-.Lsigned_c_49:
+.L49:
 	ret
 	.size	floordiv, .-floordiv
 	.p2align 4
@@ -183,22 +183,22 @@ gcd_signed:
 	movq	%rdi, %rax
 	movq	%rsi, %rdx
 	cmpq	$1, %rcx
-	jbe	.Lsigned_c_62
+	jbe	.L62
 	.p2align 4,,10
 	.p2align 3
-.Lsigned_c_61:
+.L61:
 	movq	%rdx, %rcx
 	cqto
 	idivq	%rcx
 	movq	%rcx, %rax
 	leaq	1(%rdx), %rsi
 	cmpq	$1, %rsi
-	ja	.Lsigned_c_61
+	ja	.L61
 	movq	%rcx, %rax
 	ret
 	.p2align 4,,10
 	.p2align 3
-.Lsigned_c_62:
+.L62:
 	movq	%rdi, %rcx
 	movq	%rcx, %rax
 	ret
@@ -262,7 +262,7 @@ decimal:
 	xorl	%edx, %edx
 	.p2align 4,,10
 	.p2align 3
-.Lsigned_c_67:
+.L67:
 	movq	%rdx, %rcx
 	salq	$5, %rcx
 	subq	%rdx, %rcx
@@ -271,7 +271,7 @@ decimal:
 	movslq	%edx, %rdx
 	addq	%rcx, %rdx
 	testl	%eax, %eax
-	jne	.Lsigned_c_67
+	jne	.L67
 	movq	%rdx, %rax
 	ret
 	.size	decimal, .-decimal
