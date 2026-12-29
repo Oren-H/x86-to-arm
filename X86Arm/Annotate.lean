@@ -32,6 +32,8 @@ def liveIn (L : LabelLive) (live : Live) : XDir → Live
     | .jcc _ l => (uses op).union (live.union (t l))
     | .jmp (.rel (.sub (.label l) _)) => t l
     | .call (.rel (.sub (.label l) _)) => t l
+    -- an address from a register or from memory: no flag is kept, neither there nor in the next directive
+    | .jmp _ | .call _ => .none
     | op => (uses op).union (keeps live op)
   | .label _ => live
   | _ => .none

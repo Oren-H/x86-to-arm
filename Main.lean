@@ -112,6 +112,31 @@ def wordSize : String → Option Nat
   | ".byte" => some 1
   | _ => none
 
+/-- May be the name of a label. `.` alone is the place itself, and a digit starts a number or a local label. -/
+def isLabel (s : String) : Bool :=
+  s != "" && s != "." && !(s.front.isDigit) && s.all fun c => c.isAlphanum || c == '_' || c == '.' || c == '$'
+
+/-- `a-b` for two labels. -/
+def difference (x : String) : Option Kraken.X64.ConstExpr :=
+  match (x.splitOn "-").map (·.trimAscii.toString) with
+  | [a, b] => if isLabel a && isLabel b then some (.sub (.label a) (.label b)) else none
+  | _ => none
+
+/-- The instruction as Kraken's parser wants it. It has no `*` before the target of an indirect jump or call. Without
+it, `jmp *f` would become `jmp f`, so the `*` goes only where a register or a memory operand with one follows. `notrack`
+is about Intel's shadow stack and does not change where the jump goes. -/
+def instruction (l : String) : Option String :=
+  let l := l.replace "@PLT" ""
+  if l == "cltq" then some "movslq %eax, %rax" else
+  let word (l : String) : String × String :=
+    let w := (l.splitOn " ").headD ""
+    (w, (l.drop w.length).trimAscii.toString)
+  let notrack := (word l).1 == "notrack"
+  let (w, rest) := if notrack then word (word l).2 else word l
+  if !rest.startsWith "*" then (if notrack then none else some l) else
+  let t := (rest.drop 1).trimAscii.toString
+  if ["jmp", "jmpq", "call", "callq"].contains w && (t.startsWith "%" || t.endsWith ")") then some s!"{w} {t}" else none
+
 /-- The section of that name. `none`: notes for the linker and the debugger. -/
 def section? (s : Src) (name : String) : IO (Option Sec) := do
   let is (n : String) := name == n || name.startsWith (n ++ ".")
@@ -148,7 +173,9 @@ def readFile (file : String) (init : Input) : IO Input := do
     let args := (rest.splitOn ",").map (·.trimAscii.toString)
     if !w.startsWith "." then
       match sec with
-      | some .text => out := out.push (s, .ins (if l == "cltq" then "movslq %eax, %rax" else l.replace "@PLT" "")) .text
+      | some .text =>
+        let some i := instruction l | s.fail "this jump or call is not supported"
+        out := out.push (s, .ins i) .text
       | none => continue
       | _ => s.fail "an instruction outside .text"
       continue
@@ -167,7 +194,10 @@ def readFile (file : String) (init : Input) : IO Input := do
     if k == .text then s.fail "not supported in the code"
     if let some b := wordSize w then
       for x in args do
-        let some v := number x | s.fail "a data word has to be a number"
+        if let some e := difference x then
+          out := out.push (s, .dir (.word b e)) k
+          continue
+        let some v := number x | s.fail "a data word has to be a number or the difference of two labels"
         unless -(2 ^ (8 * b - 1) : Int) ≤ v && v < 2 ^ (8 * b) do s.fail "the number is too large"
         out := out.push (s, .dir (.word b (.int64 (.ofInt v)))) k
     else if [".zero", ".skip", ".space"].contains w then

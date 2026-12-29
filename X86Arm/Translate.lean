@@ -430,21 +430,44 @@ where
 
 /-! ## Directives -/
 
-def trConst : Kraken.X64.ConstExpr → Option Kraken.AArch64.ConstExpr
-  | .int64 i => some (.int64 i)
-  | _ => none
-
 /-- The live flags at each label. -/
 abbrev LabelLive := String → Option Live
 
+/-- A number in the data, or the difference of two labels. These have the same addresses on both sides only where no flag
+is live. -/
+def trConst (L : LabelLive) : Kraken.X64.ConstExpr → Option Kraken.AArch64.ConstExpr
+  | .int64 i => some (.int64 i)
+  | .sub (.label a) (.label b) =>
+    if L a = some .none ∧ L b = some .none then some (.sub (.label a) (.label b)) else none
+  | _ => none
+
+/-- A data word of this size may hold a difference of labels. A smaller one could be too small for the AArch64 code. -/
+def wordOk (n : Nat) : Kraken.X64.ConstExpr → Bool
+  | .int64 _ => true
+  | _ => n == 4 || n == 8
+
 def ins (o : Kraken.AArch64.Operation .W64) : ADir := .instr ⟨.W64, o⟩
+
+/-- A jump to the address in a register or in memory. As after a `ret`, no flag is kept. -/
+def jumpInd (lab : String → Bool) (o : RegOrMem .W64) : Option (List ADir) :=
+  (fetch lab TS o).map fun l => l.code.map (fun m => .instr m.arm) ++ [ins (.BR (xr _ l.reg))]
+
+/-- A call of it. The target is read before `rsp` changes, so it may not be in `rsp` itself. -/
+def callInd (lab : String → Bool) (live : Live) (o : RegOrMem .W64) : Option (List ADir) :=
+  match fetch lab TS o with
+  | some l =>
+    if l.reg ≠ gpr .rsp ∧ live = .none then
+      some (l.code.map (fun m => .instr m.arm) ++
+        [ins (.ADR (xr _ .X30) (.int64 12)), .instr (M.push (.reg .X30) (gpr .rsp)).arm, ins (.BLR (xr _ l.reg))])
+    else none
+  | none => none
 
 /-- One directive. `f` holds the flags that are live before it, `live` those that are live after it. -/
 def trDir (L : LabelLive) (f live : Live) (d : XDir) : Option (List ADir) :=
   match d with
   | .label l => if L l = some f ∧ live = f then some [.label l] else none
   | .byteArray b => if f = .none ∧ live = .none then some [.byteArray b] else none
-  | .word n e => if f = .none ∧ live = .none then (trConst e).map fun e => [.word n e] else none
+  | .word n e => if f = .none ∧ live = .none ∧ wordOk n e then (trConst L e).map fun e => [.word n e] else none
   | .align a none => if (a == 0) = false ∧ f = .none ∧ live = .none then some [.align a none] else none
   | .instr (.regular .W64 _ op) =>
     match op with
@@ -464,6 +487,10 @@ def trDir (L : LabelLive) (f live : Live) (d : XDir) : Option (List ADir) :=
           some [ins (.ADR (xr _ .X30) (.int64 12)), .instr (M.push (.reg .X30) (gpr .rsp)).arm, ins (.BL (.label l))]
         else none
       | none => none
+    | .jmp (.reg r) => jumpInd (fun l => L l = some .none) (.reg r)
+    | .jmp (.mem a) => jumpInd (fun l => L l = some .none) (.mem a)
+    | .call (.reg r) => callInd (fun l => L l = some .none) live (.reg r)
+    | .call (.mem a) => callInd (fun l => L l = some .none) live (.mem a)
     | .ret => some [.instr (M.pop .X30 (gpr .rsp)).arm, ins (.RET (xr _ .X30))]
     | op => (trOp (fun l => L l = some .none) f live op).bind fun c =>
       if c.isEmpty then none else some (c.map fun m => .instr m.arm)
