@@ -26,7 +26,7 @@ The largest program it has translated is the checker of [Doppio](https://github.
 
 `translateProgram_returns` in [`X86Arm/WholeProgram.lean`](X86Arm/WholeProgram.lean), about the function that the command
 line runs. Call a function of the x86-64 program and the same one of the AArch64 program, with the same registers and
-memory. If the x86-64 call, on every path, returns without a fault, and its result has some property, then the AArch64
+memory, and with the direction flag of x86-64 clear, as its calling convention wants it. If the x86-64 call, on every path, returns without a fault, and its result has some property, then the AArch64
 call returns as well, its result has the same property, and it touches no other memory.
 
 The exact statement has one twist, two placements of the x86-64 program in memory; [`PROOF.md`](PROOF.md) explains it.
@@ -76,11 +76,14 @@ ARM code cannot call it directly. `x86_call` does the change, with a stack of it
 - `add`, `sub`, `adc`, `sbb`, `inc`, `dec`, `neg`, `not`, `and`, `or`, `xor`, `cmp`, `test`, `shl`, `shr`, `sar`
 - `rol`, `ror`, where the carry and overflow flags are not used afterwards, and `rorx`
 - `imul` with one, two or three operands and `mul`, where the carry and overflow flags are not used afterwards (of 16
-  bits only `imul` with two or three operands); `bsr`
+  bits only `imul` with two or three operands)
+- `bsr`, `bsf`, `tzcnt` (also as `rep bsf`); `bt`, `bts`, `btr` and `btc` of a register, where the only flag used
+  afterwards is the carry of `bt`
+- `movs` and `stos`, once or with `rep`, going up; `cld`
 - 32- and 64-bit `div` and `idiv` (the 64-bit ones become about 450 instructions, as ARM cannot divide 128 bits by 64),
   `cltd`, `cqto`
 - `jmp` and `jcc` to a label, `call` of a label, `jmp` and `call` through a register or memory (`jmp *%rax`,
-  `call *8(%rdi)`), `ret`
+  `call *8(%rdi)`), `ret`, `leave`
 - operands in memory through registers, or at a label with or without an offset (`t(%rip)`, `t+8(%rip)`)
 - numbers, strings, addresses of labels (`.quad f`, `.quad t+8`) and differences of two labels (`.long .L4-.L2`, 4 or 8
   bytes) in `.rodata` and `.data`, zeros in `.bss` and by `.comm`. So static data works, arrays of strings and of
@@ -91,10 +94,10 @@ Many of these only in some widths, or only where certain flags are not used afte
 
 Not translated: SSE and AVX, absolute addresses in instructions (use `%rip`), the parity flag, the registers
 `ah` to `dh`, division of 8 and 16 bits, rotations through the carry (`rcl`, `rcr`), atomic instructions, system calls.
-Gaps that code from gcc runs into: `rep bsf` (`__builtin_ctzl`), `rep movs` and `rep stos` (copying or clearing a large
-struct), `bt` (testing one bit), `leave` (arrays of variable length, and `-O0`), `divb` and `idivw` (some divisions of
-`char` and `short`), `ah` (some divisions of a `signed char` by a constant), and debug information (`-g`). A program that contains something
-that is not translated is refused as a whole, with the file and the line.
+Gaps that code from gcc runs into: SSE, for floating point; `divb` and `idivw` (some divisions of `char` and `short`); `ah`
+(some divisions of a `signed char` by a constant, and `__builtin_parity`); `lock` (atomic variables); and debug
+information (`-g`). A program that contains something that is not translated is refused as a whole, with the file and the
+line.
 
 All functions that are called have to be in the files given. A label without `.globl` belongs to its file, as for the GNU
 tools: where files share a name, such as gcc's `.L4`, `x86arm` gives each of these labels a new one (`.L4.2`). Two
@@ -106,8 +109,8 @@ tools: where files share a name, such as gcc's `.L4`, `x86arm` gives each of the
 python3 tests/run.py      # 20 seconds
 ```
 
-calls about 140 functions, compiled and hand-written, 375 thousand times, on x86-64 and translated under qemu, and compares the
-answers. It also checks that the programs in `tests/refused/` are refused. The x86-64 machine needs BMI2, for `rorx`.
+calls about 190 functions, compiled and hand-written, 469 thousand times, on x86-64 and translated under qemu, and compares the
+answers. It also checks that the programs in `tests/refused/` are refused. The x86-64 machine needs BMI1 and BMI2, for `tzcnt` and `rorx`.
 
 ## What is where
 

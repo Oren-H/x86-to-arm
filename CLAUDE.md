@@ -12,14 +12,14 @@ It was written for the ARM port of Doppio. That port, with its own copy of the t
 |---|---|
 | `README.md` | status, what is translated and what is not, an example, ideas for the next steps |
 | `PROOF.md` | how the translation works, the theorems, what is outside them |
-| `X86Arm/Translate.lean` | the translator itself, about 640 lines |
+| `X86Arm/Translate.lean` | the translator itself, about 700 lines |
 
 ## Structure
 
 - `X86Arm/`, in the order of the imports: `Bits`, `Micro` (the emitted instructions), `Access`, `MicroSound` (what they
-  do), `Translate`, `XVal`, `Fetch`, `Flags`, `Compute`, `Ops`, `Ops2`, `Moves`, `MulDiv`, `SignedDiv`, `WideMul`, `Narrow`, `Rotate` (one kind
-  of operation after the other), `Op` (`trOp_sim`), `Run`, `Layout`, `Place`, `Control`, `Indirect` (jumps and calls
-  through registers and memory, and the data), `Program` (`translate_sound`, the main theorem),
+  do), `Translate`, `XVal`, `Fetch`, `Flags`, `Compute`, `Ops`, `Ops2`, `Moves`, `MulDiv`, `SignedDiv`, `WideMul`, `Narrow`, `Rotate`,
+  `BitOps`, `Strings` (one kind of operation after the other), `Op` (`trOp_sim`), `Run`, `Layout`, `Place`, `Control`, `Indirect` (jumps and calls
+  through registers and memory, and the data), `Loop` (`rep`), `Program` (`translate_sound`, the main theorem),
   `WholeProgram` (`translateProgram_returns`, about what the command line runs).
 - **Checked, so not trusted**: `X86Arm/Annotate.lean`, which finds the live flags. `translate` refuses a wrong annotation.
 - **Trusted, though no theorem speaks of it**: `Main.lean` (reads and prints assembly text) and `runtime/x86_call.s`. A bug

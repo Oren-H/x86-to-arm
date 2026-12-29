@@ -24,6 +24,12 @@
   the extended operands holds both halves.
 - **Shifts of 8 and 16 bits** (`Narrow.lean`) are 32-bit shifts of the operand, extended with its sign for `sar`, else
   with zeros.
+- **`rep movs` and `rep stos`** (`Strings.lean`, `Loop.lean`) are one instruction on x86-64 and a loop here: a block with a
+  `cbz` over it and a `cbnz` back to its start, both by a distance and not to a label. The number of rounds is fixed at
+  the start, and the proof goes by induction on it. x86-64 goes down in memory if the direction flag is set. AArch64 has no
+  such flag, so `Rel` says that it is clear, and `std`, which would set it, is refused.
+- **One bit** (`BitOps.lean`). `bsf` and `tzcnt` count the zeros at the other end of the reversed number. `bt` moves its bit
+  to the top of a register with zeros below it, and a subtraction from 0 then borrows if it is 1.
 - What `translate` does not know, it refuses: its answer is `none`.
 - `translateProgram` (`X86Arm/WholeProgram.lean`) is `translate` with a list of entries, the labels where a caller may
   come in. There no flag may be live. `Main.lean` runs it on the files that it has read.
@@ -51,7 +57,8 @@ registers and memory, gets back to the return address with `Q` as well, on every
 `Rd` and `Wr`, and running nothing but its own instructions. Also, in any memory that has the data of `q` in it, the data
 of `p` is there too, for both placements.
 
-The definitions to read: `Rel` (`Fetch.lean`), the same registers and memory on both sides; `stepX` and `stepA`
+The definitions to read: `Rel` (`Fetch.lean`), the same registers and memory on both sides, and x86-64's direction flag
+clear, which its calling convention asks of every caller; `stepX` and `stepA`
 (`Run.lean`), one step with every access checked; `DataX` and `DataA`
 (`Indirect.lean`), the data of a program is in memory; `Four` and `Inside` (`Layout.lean`).
 
@@ -85,7 +92,9 @@ The theorem is about `q`, a list of directives. These steps are outside it:
    not have `cltd` and `cqto`; they are read as three and six instructions that change no flag (`cltd_exact`,
    `cqto_exact`). Its parser has no `*` before the target of an indirect jump or call: `Main.lean` takes it away, only
    before a register or a memory operand with one, and also a `notrack`. gcc's `8+t(%rip)` is read as `t+8(%rip)`, the
-   only order that the parser knows. What `.comm` defines comes after the whole `.bss`, as the GNU linker does it. It
+   only order that the parser knows. `leave` is read as `movq %rbp, %rsp` and `popq %rbp`. `rep bsf` is read as `tzcnt`,
+   which has the same bytes: a processor without BMI1 does a `bsf` there, which differs for a source of 0 and in the flags,
+   so none may be used after it. What `.comm` defines comes after the whole `.bss`, as the GNU linker does it. It
    belongs to its file after a `.local`, else it counts as a label with `.globl`; two of one name are an error, where the
    linker would merge them.
 
@@ -106,7 +115,7 @@ The theorem is about `q`, a list of directives. These steps are outside it:
 
 ## What is tested
 
-`tests/run.py` runs about 140 functions on both machines (AArch64 under qemu) and compares 375 thousand answers. Changed
+`tests/run.py` runs about 190 functions on both machines (AArch64 under qemu) and compares 469 thousand answers. Changed
 instructions put into the translation by hand were noticed nearly always; those that were not and that somebody looked at
 made no difference to a result.
 Of Doppio's checker, 626 thousand directives, `x86arm` makes the same instructions and data as the earlier program that
