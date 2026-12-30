@@ -856,7 +856,7 @@ def repeated (c : List M) : List ADir :=
 /-- The operations after which every flag of x86-64 is what it was, for `pfOk`. -/
 def keepsStatus {w : Width} : XOp w → Bool
   | .mov .. | .movsx .. | .movzx .. | .push .. | .pop .. | .setcc .. | .cmovcc .. | .lea .. | .not .. | .xchg .. |
-    .bswap .. | .rorx .. | .cld | .nop | .prefetch .. => true
+    .bswap .. | .rorx .. | .movs .. | .stos .. | .cld | .nop | .prefetch .. => true
   | _ => false
 
 /-- No flag of AArch64 is written. -/
@@ -897,8 +897,8 @@ def trDir (L : LabelLive) (f live : Live) (d : XDir) : Option (List ADir) :=
     | .jmp (.mem a) => jumpInd (fun l => L l = some .none) (.mem a)
     | .call (.reg r) => callInd (fun l => L l = some .none) live (.reg r)
     | .call (.mem a) => callInd (fun l => L l = some .none) live (.mem a)
-    | .movs true => if live.sub f && !live.pf then some (repeated (movsCode w)) else none
-    | .stos true => if live.sub f && !live.pf then some (repeated (stosCode w)) else none
+    | .movs true => if live.sub f then some (repeated (movsCode w)) else none
+    | .stos true => if live.sub f then some (repeated (stosCode w)) else none
     | .ret => some [.instr (.base (M.pop .X30 (gpr .rsp)).arm), ins (.RET (xr _ .X30))]
     | op => (trOp (fun l => L l = some .none) f live op).bind fun c =>
       if c.isEmpty || !pfOk f live op c then none else some (c.map fun m => .instr (.base m.arm))

@@ -144,13 +144,13 @@ theorem op_quiet {w : Width} (op : XOp w) {s : XData} {p next jmp}
   cases op <;> simp only [Operation.interp, keepsStatus]
   case movs =>
     refine ite_mono (fun _ => ite_mono (fun _ => ?_) fun _ => ?_) fun _ => ?_
-    · repeat quiet_step
+    · refine undef_mono fun b => quiet_intro ?_ (.inr ?_) <;> cases b <;> simp [stepString_zmms, stepString_status]
     · refine repeat_mono (by intro s n n' H; exact load_mono fun v => store_mono fun s' h1 h2 => H _ h1 h2) fun s' h1 h2 => ?_
       exact quiet_intro h1 (.inr h2)
     · repeat quiet_step
   case stos =>
     refine ite_mono (fun _ => ite_mono (fun _ => ?_) fun _ => ?_) fun _ => ?_
-    · repeat quiet_step
+    · refine undef_mono fun b => quiet_intro ?_ (.inr ?_) <;> cases b <;> simp [stepString_zmms, stepString_status]
     · refine repeat_mono (by intro s n n' H; exact store_mono fun s' h1 h2 => H _ h1 h2) fun s' h1 h2 => ?_
       exact quiet_intro h1 (.inr h2)
     · repeat quiet_step

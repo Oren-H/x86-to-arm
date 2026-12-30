@@ -29,15 +29,18 @@ for name, level in ("strings_c", ""), ("strings_O0", "_O0"), ("strings_Os", "_Os
     compiled[name] = ["-" + (level[1:] or "O2"), f"-DNAME(f)=f##{level}" if level else "-DNAME(f)=f", "strings_c.c"]
 for name, level in ("small_c", ""), ("small_O0", "_O0"), ("small_Os", "_Os"):
     compiled[name] = ["-" + (level[1:] or "O2"), f"-DNAME(f)=f##{level}" if level else "-DNAME(f)=f", "small_c.c"]
+for name, level in ("floats_c", ""), ("floats_O0", "_O0"), ("floats_Os", "_Os"):
+    compiled[name] = ["-" + (level[1:] or "O2"), f"-DNAME(f)=f##{level}" if level else "-DNAME(f)=f", "floats_c.c"]
 programs = {"words": (["12"], (here / "programs/words.c").read_text()), "calls": (["one", "two"], ""),
-            "format": ([], "1 2 3,4;5x 77 end word")}   # their arguments and their input
+            "format": ([], "1 2 3,4;5x 77 end word"),
+            "numbers": ([], "3.5 -1.25 1e3 2.5 0.1 7 -0 1e-3 0x1p4 12.75 stop 6.5")}   # their arguments and their input
 levels = "O0", "O2"
 for name in programs:
     for level in levels:
-        compiled[f"programs/{name}_{level}"] = ["-" + level, f"programs/{name}.c"]
+        compiled[f"programs/{name}_{level}"] = ["-" + level, *(["-fno-builtin"] if name == "numbers" else []), f"programs/{name}.c"]
 sources = [here / f"{n}.s"
            for n in ("hand", "rotate", "tables", "signed", "wide", "narrow", "bind_a", "bind_b", "statics", "pointers",
-                     "strings", "small", *(c for c in compiled if "/" not in c))]
+                     "strings", "small", "floats", *(c for c in compiled if "/" not in c))]
 
 
 def x86arm(files, out):
@@ -91,15 +94,16 @@ def whole_library(d):
 
 if "--compile" in sys.argv:
     for name, options in compiled.items():
-        subprocess.run([CC_X86, *FLAGS, "-o", name + ".s", *options], check=True, cwd=here)
+        flags = [f for f in FLAGS if "floats" not in name and "numbers" not in name or f != "-mgeneral-regs-only"]
+        subprocess.run([CC_X86, *flags, "-o", name + ".s", *options], check=True, cwd=here)
 runtime = [*sorted((here.parent / "runtime").glob("*.s")), *sorted((here.parent / "runtime").glob("*.c"))]
 ok = True
 with tempfile.TemporaryDirectory() as d:
     r = x86arm(sources, d + "/arm.s")
     if r.returncode:
         sys.exit("not translated: " + r.stderr)
-    subprocess.run([CC_X86, "-O1", "-o", d + "/x86", here / "driver.c", *sources, "-z", "noexecstack"], check=True)
-    subprocess.run([CC_ARM, "-O1", "-DARM", "-static", "-o", d + "/arm", here / "driver.c", d + "/arm.s", *runtime],
+    subprocess.run([CC_X86, "-O1", "-o", d + "/x86", here / "driver.c", *sources, "-z", "noexecstack", "-lm"], check=True)
+    subprocess.run([CC_ARM, "-O1", "-DARM", "-static", "-o", d + "/arm", here / "driver.c", d + "/arm.s", *runtime, "-lm"],
                    check=True)
     a = subprocess.run([*RUN_X86, d + "/x86"], capture_output=True, text=True, check=True).stdout.splitlines()
     b = subprocess.run([*RUN_ARM, d + "/arm"], capture_output=True, text=True).stdout.splitlines()

@@ -77,10 +77,10 @@ theorem dir_next (h4 : Four bs.flatten) (h : trBlocks L p = some bs)
     · exact callInd_next hl h4 ht hb hr x1 x2
     · exact callInd_next hl h4 ht hb hr x1 x2
     · split at ht
-      · rename_i h1; cases ht; exact rep_next h4 (movs_round _) hlt h1 hb hr (fun p next jmp => movs_eq hr.rel.df p next jmp) x1 x2
+      · rename_i h1; cases ht; exact rep_next h4 (movs_round _) rfl hlt h1 hb rfl hr (fun p next jmp => movs_eq hr.rel.df p next jmp) x1 x2
       · cases ht
     · split at ht
-      · rename_i h1; cases ht; exact rep_next h4 (stos_round _) hlt h1 hb hr (fun p next jmp => stos_eq hr.rel.df p next jmp) x1 x2
+      · rename_i h1; cases ht; exact rep_next h4 (stos_round _) rfl hlt h1 hb rfl hr (fun p next jmp => stos_eq hr.rel.df p next jmp) x1 x2
       · cases ht
     · cases ht; exact ret_next hb hr x1 x2
     · simp only [Option.bind_eq_some_iff] at ht

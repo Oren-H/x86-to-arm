@@ -206,17 +206,43 @@ partial def splitLabels (l : String) (labels : List String := []) : List String 
     else (labels, l)
   | _ => (labels, l)
 
+/-- `.set .LC1,.LC0+4`: gcc writes this for a constant that is a part of another one. The name of the first and the
+address that it stands for. Any other `.set` is an error. -/
+def constantName (s : Src) (args : List String) : IO (String × String) := do
+  let [a, b] := args | s.fail "not supported"
+  let target := match b.splitOn "+" with
+    | [t] => isLabel t
+    | [t, k] => isLabel t && k.isNat
+    | _ => false
+  if a.startsWith ".LC" && isLabel a && target then return (a, b) else s.fail "not supported"
+
+/-- An instruction with the addresses that these names stand for, in the one form that gcc uses. Any other use of such a
+name is an error later, as no label has it. -/
+def withConstants (names : List (String × String)) (l : String) : String :=
+  names.foldl (init := l) fun l (a, b) =>
+    (l.replace s!" {a}(%rip)" s!" {b}(%rip)").replace s!",{a}(%rip)" s!",{b}(%rip)"
+
 def readFile (file : String) (init : Input) : IO Input := do
   let mut out := init
   let mut sec := some Sec.text
   let mut n := 0
   let mut locals : Array String := #[]
   let mut commons : Array String := #[]
-  for raw in ← IO.FS.lines file do
+  let mut names : List (String × String) := []
+  let lines ← IO.FS.lines file
+  for raw in lines, k in [1:lines.size + 1] do
+    let l := uncomment raw
+    if l.startsWith ".set " then
+      let s : Src := ⟨file, k, l⟩
+      let x ← constantName s ((l.drop 5).toString.splitOn "," |>.map (·.trimAscii.toString))
+      if (names.lookup x.1).isSome then s.fail "this name is defined twice"
+      names := x :: names
+  for raw in lines do
     n := n + 1
     let line := uncomment raw
     let s : Src := ⟨file, n, line⟩
     let (labels, l) := splitLabels line
+    if labels.any fun x => (names.lookup x).isSome then s.fail "this name is defined twice"
     match sec with
     | some k => for x in labels do out := out.push (s, .dir (.label x)) k
     -- a use of it would mean the label of another file
@@ -226,6 +252,7 @@ def readFile (file : String) (init : Input) : IO Input := do
     let rest := (l.drop w.length).trimAscii.toString
     let args := (rest.splitOn ",").map (·.trimAscii.toString)
     if !w.startsWith "." then
+      let l := if names.isEmpty then l else withConstants names l
       match sec with
       -- Kraken does not have `cwtd`, `cltd` and `cqto`: `cwtd_exact`, `cltd_exact` and `cqto_exact` are about what stands for them here
       | some .text =>
@@ -264,6 +291,7 @@ def readFile (file : String) (init : Input) : IO Input := do
       let ds : List XDir := [.align a none, .label x, .byteArray ⟨Array.replicate z 0⟩]
       out := { out with common := out.common ++ ds.toArray.map fun d => (s, .dir d) }
       continue
+    if w == ".set" && labels.isEmpty then continue   -- done above
     if [".lcomm", ".weak", ".set", ".equ"].contains w then s.fail "not supported"
     let some k := sec | continue
     if [".align", ".balign", ".p2align"].contains w then

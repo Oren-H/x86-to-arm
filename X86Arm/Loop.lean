@@ -41,13 +41,14 @@ theorem count_val (t : AData) {v : BitVec 64} (h : (abs t).reg (gpr .rcx) = v) :
 
 /-- **The loop** from the start of a round, with `n + 1` rounds to go. -/
 theorem loop_next (h4 : Four bs.flatten) {step c} (hc : Round (@Labels.label! (arm bs).toExecutable.labels) step c)
-    {i : Nat} (hq : ∀ j m, (c ++ [.subi (gpr .rcx) (gpr .rcx) 1 false])[j]? = some m → (arm bs)[i + j]? = some (.instr (.base m.arm)))
+    (hk : c.all M.keepsFlags = true) {i : Nat} (hq : ∀ j m, (c ++ [.subi (gpr .rcx) (gpr .rcx) 1 false])[j]? = some m → (arm bs)[i + j]? = some (.instr (.base m.arm)))
     (hb : (arm bs)[i + (c.length + 1)]? = some (ins (.CBNZ (xr _ (gpr .rcx)) (.int64 (-.ofNat (4 * (c.length + 1)))))))
     {f : Live} {nx1 nx2 : XData → Effects} (n : Nat) {s : XData} {t : VData} (hr : Rel f s (abs t.cpu))
     (hn : (s.regs.get64 .rcx).toNat = n + 1)
     (x1 : AllP Rd Wr Ex1 mid1 (Kraken.X64.MachineData.repeatString step (n + 1) s nx1))
     (x2 : AllP Rd Wr Ex2 mid2 (Kraken.X64.MachineData.repeatString step (n + 1) s nx2)) :
-    ∃ s' t', Rel f s' (abs t'.cpu) ∧ t'.vec = t.vec ∧ AllP Rd Wr Ex1 mid1 (nx1 s') ∧ AllP Rd Wr Ex2 mid2 (nx2 s') ∧
+    ∃ s' t', Rel f s' (abs t'.cpu) ∧ t'.vec = t.vec ∧ t'.cpu.status = t.cpu.status ∧
+      AllP Rd Wr Ex1 mid1 (nx1 s') ∧ AllP Rd Wr Ex2 mid2 (nx2 s') ∧
       ∀ post, RunA Rd Wr bs post ⟨t', (arm bs).toExecutable.addrOf (i + (c.length + 1) + 1)⟩ →
         RunA Rd Wr bs post ⟨t, (arm bs).toExecutable.addrOf i⟩ := by
   induction n using Nat.strongRecOn generalizing s t with
@@ -71,6 +72,7 @@ theorem loop_next (h4 : Four bs.flatten) {step c} (hc : Round (@Labels.label! (a
     obtain ⟨t', ht, tv, r⟩ := run_steps (q := arm bs) (i := i) hq (i1.append (steps_one _ rfl))
     rw [e] at ht
     rw [List.length_append] at r
+    have tf : t'.cpu.status = t.cpu.status := (congrArg AState.fl ht).trans (steps_flags hk i1)
     let s2 : XData := { s1 with regs := s1.regs.set64 .rcx v }
     have r2 : Rel f s2 (abs t'.cpu) := by
       rw [ht]
@@ -88,15 +90,15 @@ theorem loop_next (h4 : Four bs.flatten) {step c} (hc : Round (@Labels.label! (a
       have h0 : (v != 0) = false := by
         rw [bne_eq_false_iff_eq]; exact BitVec.eq_of_toNat_eq hv
       simp only [h0, Bool.false_eq_true, if_false] at st
-      exact ⟨s2, t', r2, tv, x1, x2, fun post hp => r post (st post ⟨⟨_, _, hb, rfl⟩, hp⟩)⟩
+      exact ⟨s2, t', r2, tv, tf, x1, x2, fun post hp => r post (st post ⟨⟨_, _, hb, rfl⟩, hp⟩)⟩
     | n + 1, ih, hv, x1, x2 =>
       have h0 : (v != 0) = true := by
         rw [bne_iff_ne]; intro h; rw [h] at hv; simp at hv
       simp only [h0, if_true] at st
-      obtain ⟨s', t2, j1, jv, j2, j3, j4⟩ := ih n (by omega) r2 (by
+      obtain ⟨s', t2, j1, jv, jf, j2, j3, j4⟩ := ih n (by omega) r2 (by
         show ((s1.regs.set64 .rcx v).get64 .rcx).toNat = _
         rw [xget_set, if_pos rfl]; exact hv) x1 x2
-      refine ⟨s', t2, j1, jv.trans tv, j2, j3, fun post hp => r post (st post ⟨⟨_, _, hb, rfl⟩, ?_⟩)⟩
+      refine ⟨s', t2, j1, jv.trans tv, jf.trans tf, j2, j3, fun post hp => r post (st post ⟨⟨_, _, hb, rfl⟩, ?_⟩)⟩
       have back : (arm bs).toExecutable.addrOf (i + (c.length + 1)) + -Int64.ofNat (4 * (c.length + 1)) =
           (arm bs).toExecutable.addrOf i := by
         rw [addr_four h4 fun k hk => ⟨_, hq k _ (List.getElem?_eq_getElem (by simpa using hk))⟩]
@@ -107,15 +109,15 @@ theorem loop_next (h4 : Four bs.flatten) {step c} (hc : Round (@Labels.label! (a
 
 /-- **`rep`**, where `repeatString step` is what the operation does. -/
 theorem rep_next (h4 : Four bs.flatten) {p : List (Live × XDir)} {l1 l2 : Labels} {step c}
-    (hc : Round (@Labels.label! (arm bs).toExecutable.labels) step c) {m : Nat} (hlt : m < p.length) {f : Live}
-    (hf : ((liveAt p (m + 1)).sub f && !(liveAt p (m + 1)).pf) = true) (hb : bs[m]? = some (repeated c)) {w : Width} {op : XOp w}
+    (hc : Round (@Labels.label! (arm bs).toExecutable.labels) step c) (hk : c.all M.keepsFlags = true) {m : Nat} (hlt : m < p.length) {f : Live}
+    (hf : (liveAt p (m + 1)).sub f = true) (hb : bs[m]? = some (repeated c)) {w : Width} {op : XOp w}
+    (ho : keepsStatus op = true)
     {s : XData} {t : VData} (hr : RelV f s t)
     (e : ∀ [Labels] (p : Std.Rco Int64) (next jmp), Operation.interp op p s next jmp =
       Kraken.X64.MachineData.repeatString step (s.regs.get64 .rcx).toNat s next)
     (x1 : One l1 Rd Wr Ex1 mid1 (.instr (.base (.regular .W64 w op))) (ax p bs 1 m) (ax p bs 1 (m + 1)) s)
     (x2 : One l2 Rd Wr Ex2 mid2 (.instr (.base (.regular .W64 w op))) (ax p bs 2 m) (ax p bs 2 (m + 1)) s) :
     Next Rd Wr p bs mid1 mid2 t (aa bs m) := by
-  simp only [Bool.and_eq_true, Bool.not_eq_true'] at hf
   have x1 := (letI := l1; op_quiet op x1.op)
   have x2 := (letI := l2; op_quiet op x2.op)
   rw [@e l1] at x1
@@ -158,7 +160,7 @@ theorem rep_next (h4 : Four bs.flatten) {p : List (Live × XDir)} {l1 l2 : Label
     have hz : (s.regs.get64 .rcx == 0) = true := by
       rw [beq_iff_eq]; exact BitVec.eq_of_toNat_eq hn
     simp only [hz, if_true] at st
-    refine ⟨_, s, t, _, _, _, .dir (m + 1) hlt, hr.weaken hf.1, (allP_quiet x1).2, (allP_quiet x2).2, fun post hp => st post ⟨⟨_, _, h0, rfl⟩, ?_⟩⟩
+    refine ⟨_, s, t, _, _, _, .dir (m + 1) hlt, hr.weaken hf, (allP_quiet x1).2, (allP_quiet x2).2, fun post hp => st post ⟨⟨_, _, h0, rfl⟩, ?_⟩⟩
     show RunA Rd Wr bs post ⟨t, (arm bs).toExecutable.addrOf (idx bs m) + Int64.ofNat (4 * (c.length + 3))⟩
     rw [← addr_four h4 all, ← hi]
     exact hp
@@ -167,10 +169,10 @@ theorem rep_next (h4 : Four bs.flatten) {p : List (Live × XDir)} {l1 l2 : Label
     have hz : (s.regs.get64 .rcx == 0) = false := by
       rw [beq_eq_false_iff_ne]; intro h; rw [h] at hn; simp at hn
     simp only [hz, Bool.false_eq_true, if_false] at st
-    obtain ⟨s', t', j1, jv, j2, j3, j4⟩ := loop_next h4 hc hq h1 n hr.rel hn x1 x2
-    obtain ⟨⟨z, _⟩, j2⟩ := allP_quiet j2
-    refine ⟨_, s', t', _, _, _, .dir (m + 1) hlt, hr.cpu ⟨j1.reg, j1.mem, j1.fl.sub hf.1, j1.df⟩ jv z
-      (fun h => by rw [hf.2] at h; cases h), j2, (allP_quiet j3).2,
+    obtain ⟨s', t', j1, jv, jf, j2, j3, j4⟩ := loop_next h4 hc hk hq h1 n hr.rel hn x1 x2
+    obtain ⟨⟨z, z2⟩, j2⟩ := allP_quiet j2
+    refine ⟨_, s', t', _, _, _, .dir (m + 1) hlt, hr.cpu ⟨j1.reg, j1.mem, j1.fl.sub hf, j1.df⟩ jv z
+      (by rw [z2 ho, jf]; exact hr.pf.sub hf), j2, (allP_quiet j3).2,
       fun post hp => st post ⟨⟨_, _, h0, rfl⟩, j4 post ?_⟩⟩
     rw [show idx bs m + 1 + (c.length + 1) + 1 = idx bs (m + 1) by omega]
     exact hp

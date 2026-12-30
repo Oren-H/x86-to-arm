@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "floats.h"
 typedef uint64_t u64;
 
 #ifdef ARM
@@ -12,8 +13,17 @@ static u64 call(void *f, u64 a, u64 b, u64 c, u64 d) {
   u64 args[6] = {a, b, c, d, 0, 0};
   return x86_call(f, stack + sizeof stack, args);
 }
+/* with numbers of floating point, which stay in their registers: x86_call as a function that has them too */
+static double call_direct(void *f, double a, float b, int64_t i, double c, float e) {
+  u64 args[6] = {(u64)i};
+  double (*volatile direct)(void *, void *, const u64 *, double, float, double, float) = (void *)x86_call;
+  return direct(f, stack + sizeof stack, args, a, b, c, e);
+}
 #else
 static u64 call(void *f, u64 a, u64 b, u64 c, u64 d) { return ((u64 (*)(u64, u64, u64, u64))f)(a, b, c, d); }
+static double call_direct(void *f, double a, float b, int64_t i, double c, float e) {
+  return ((double (*)(double, float, int64_t, double, float))f)(a, b, i, c, e);
+}
 #endif
 
 #define FUNCTIONS(X) X(gcd, 64) X(fib, 64) X(collatz, 32) X(order, 64) X(next, 64) \
@@ -55,7 +65,12 @@ static u64 call(void *f, u64 a, u64 b, u64 c, u64 d) { return ((u64 (*)(u64, u64
   X(char_quot5##O, 64) X(short_quot3##O, 64) X(short_quot10##O, 64) X(char_quot3##O, 64) X(short_powers##O, 64) \
   X(char_powers##O, 64) X(short_shift##O, 64) X(char_shift##O, 64) X(ushort_shift##O, 64) X(uchar_shift##O, 64) \
   X(short_div##O, 64) X(short_compare##O, 64) X(char_compare##O, 64) X(widen##O, 64) X(char_to_short##O, 64)
+#define FLOATS_C(X, O) \
+  X(f_poly##O) X(f_polyf##O) X(f_mixed##O) X(f_compare##O) X(f_comparef##O) X(f_choose##O) X(f_sign##O) X(f_root##O) X(f_from##O) \
+  X(f_to##O) X(f_newton##O) X(f_mandel##O) X(f_struct##O) X(f_matrix##O) X(f_many##O) X(f_table##O) X(f_exponent##O) X(f_constants##O)
 #define DECLARE(f, w) extern void f(void);
+#define DECLARE1(f) extern void f(void);
+FLOATS(DECLARE1) FLOATS_C(DECLARE1,) FLOATS_C(DECLARE1, _O0) FLOATS_C(DECLARE1, _Os)
 FUNCTIONS(DECLARE) NARROW(DECLARE,) NARROW(DECLARE, _O0) SMALL(DECLARE,) SMALL(DECLARE, _O0) SMALL(DECLARE, _Os)
 #define BYTES(O) put##O(void), crc_step##O(void), swap16##O(void)
 extern void BYTES(), BYTES(_O0), BYTES(_Os);
@@ -83,6 +98,33 @@ static u64 arg(void) {
   u64 a = arg(), b = i % 5 ? arg() : a, c = arg(), d = i % 7 ? arg() : c; \
   u64 r = call((void *)f, a, b, c, d); if (w == 32) r = (uint32_t)r; \
   printf(#f " %llx %llx %llx %llx = %llx\n", (long long)a, (long long)b, (long long)c, (long long)d, (long long)r); }
+
+/* The bits of numbers for floating point, one double or two floats: the ends of the ranges, zeros, infinities, NaNs of both
+   kinds, and sizes where conversions to integers round or have no answer. */
+static u64 fbits(void) {
+  static const u64 doubles[] = {0, 1, 0xfffffffffffff, 0x10000000000000, 0x7fefffffffffffff, 0x7ff0000000000000, 0x7ff8000000000000,
+    0x7ff8000000000123, 0x7ff0000000000001, 0x7ff4000000000000, 0x3ff0000000000000, 0x3ff8000000000000, 0x4004000000000000,
+    0x3fe0000000000000, 0x3fdfffffffffffff, 0x41dfffffffc00000, 0x41dfffffffe00000, 0x41e0000000000000, 0x41e0000000100000,
+    0x41efffffffe00000, 0x41f0000000000000, 0x43e0000000000000, 0x43dfffffffffffff, 0x43f0000000000000, 0x43efffffffffffff, 0x47efffffe0000000,
+    0x47effffff0000000, 0x3810000000000000, 0x36a0000000000000, 0x3690000000000000, 0x3ff0000010000000, 0x3ff0000030000000};
+  static const uint32_t floats[] = {0, 1, 0x7fffff, 0x800000, 0x7f7fffff, 0x7f800000, 0x7fc00000, 0x7fc00123, 0x7f800001, 0x7fa00000, 0x3f800000,
+    0x3fc00000, 0x40200000, 0x3f000000, 0x4effffff, 0x4f000000, 0x4f7fffff, 0x4f800000, 0x5effffff, 0x5f000000, 0x5f7fffff, 0x5f800000};
+#define PICK(a) a[(r >> 8) % (sizeof a / sizeof *a)]
+  u64 r = rnd(), sign = rnd() & 0x8000000080000000;
+  switch (r >> 61) {
+    case 0: case 1: sign &= ~0xffffffffull; return PICK(doubles) ^ sign;
+    case 2: { u64 a = PICK(floats); r = rnd(); return (a << 32 | PICK(floats)) ^ sign; }
+    case 3: return ((u64)(1023 - 3 + (r >> 8) % 70) << 52 | (rnd() >> 12)) ^ (sign & 1ull << 63);
+    case 4: { double x = (int)(r >> 40) / 8.0; u64 b; memcpy(&b, &x, 8); return b; }
+    case 5: { u64 a = 127 - 3 + (r >> 8) % 70; return (rnd() << 32 | a << 23 | (r >> 40 & 0x7fffff)) ^ sign; }
+    case 6: return ((u64)(1023 - 160 + (r >> 8) % 320) << 52 | (rnd() >> 12)) ^ (sign & 1ull << 63);
+    default: return rnd();
+  }
+}
+#define FEW(f) for (int i = 0; i < 400; i++) { \
+  u64 a = fbits(), b = i % 5 ? fbits() : a, c = fbits(), d = i % 7 ? fbits() : c; \
+  if (i % 11 == 0) b = a ^ 0x8000000080000000; if (i % 13 == 0) c = a; \
+  printf(#f " %llx %llx %llx %llx = %llx\n", (long long)a, (long long)b, (long long)c, (long long)d, (long long)call((void *)f, a, b, c, d)); }
 
 /* The division of `high:low` by b, 2 * w bits by w, if x86-64 has no fault there: every number that f writes. */
 static void divide(const char *name, void (*f)(void), int w, int n, u64 high, u64 low, u64 b) {
@@ -174,5 +216,12 @@ int main(void) {
   static const char *const s[] = {"", "x86", "x86 to arm", "x86 to arm!", "arm"};
   for (int i = 0; i < 5; i++) printf("same %d\n", (int)call((void *)same, (u64)s[i], 0, 0, 0));
   signed_division();
+  FLOATS(FEW)
+#define EACH_LEVEL(X) X() X(_O0) X(_Os)
+#define LEVEL(O) for (int k = 0; k < 6; k++) { FLOATS_C(FEW, O) }
+  EACH_LEVEL(LEVEL)
+#define DIRECT(O) extern void f_direct##O(void); \
+  for (int i = 1; i < 50; i++) printf("f_direct" #O " %d %a\n", i, call_direct((void *)f_direct##O, i * 0.7, 1.1f * i, i, 100.0 / i, -i));
+  EACH_LEVEL(DIRECT)
   return 0;
 }

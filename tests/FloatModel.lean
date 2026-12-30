@@ -1,0 +1,82 @@
+import X86Arm.FloatText
+
+/-! What `X86Arm/Float.lean` and `X86Arm/Machine.lean` say about single instructions, for `tests/float_model.py`, which
+compares it with processors.
+
+* `arm-list` prints the instructions `V` that it tries: `d` is v0, `a` is v1, `b` is v2, the general registers are 0 and 1.
+* `x86` and `arm` read lines with an instruction (its text, or its place in that list) and the registers before it, in
+  hexadecimal numbers, and print those after it. -/
+
+open X86Arm Kraken
+
+def precs' : List Prec := [.s, .d]
+def full : List Bool := [false, true]
+
+def fins (n : Nat) : List (Fin n) := List.finRange n
+
+def d : VReg := .x 0
+def a : VReg := .x 1
+def b : VReg := .x 2
+
+def instructions : List V :=
+  [.mov d a, .not d a, .bsl d a b] ++ [Logic.and, .bic, .orr, .eor].map (.logic · d a b) ++
+  precs'.flatMap fun p =>
+    (fins p.count).flatMap (fun i => .umov p .X0 a i :: (fins p.count).map (.ins p d i a ·)) ++
+    [.fmov p d (.reg .X1), .fmov p d .XZR, .cmp p a b, .ccmp p a b, .fcvt p d a, .shl p d a (top p)] ++
+    full.flatMap (fun f => .sqrt p f d a :: [FBin.add, .sub, .mul, .div].map (.bin · p f d a b)) ++
+    [Cmp.eq, .ge, .gt].map (.cm · p d a b) ++
+    [Kraken.AArch64.RegWidth.W32, .W64].flatMap fun w =>
+      .scvtf p w d (.reg .X1) :: [Rnd.zero, .near].flatMap fun r => [true, false].map (.toInt p r · w .X0 a)
+
+def hex (s : String) : Nat := s.toList.foldl (init := 0) fun n c =>
+  16 * n + (if c.isDigit then c.toNat - '0'.toNat else c.toNat - 'a'.toNat + 10)
+
+def show_ (n : Nat) : String := String.ofList (Nat.toDigits 16 n)
+
+def bit (x : Bool) (k : Nat) : Nat := if x then 2 ^ k else 0
+
+def x86 (l : String) : String :=
+  match l.splitOn "|" with
+  | [i, x0, x1, rax] =>
+    match floatItem i with
+    | some (.dir (.instr (.fp i))) =>
+      letI : Labels := ⟨fun _ => none⟩
+      let s : XData := { regs := ({} : Kraken.X64.Reg64s).set64 .rax (.ofNat 64 (hex rax)) }
+      let s := setXmm (setXmm s 0 (.ofNat 128 (hex x0))) 1 (.ofNat 128 (hex x1))
+      match i.interp s ⟨0, 0⟩ fun s => .done ⟨s, 0⟩ with
+      | .done ⟨s, _⟩ =>
+        let f := s.status
+        s!"{show_ (xmm s 0).toNat} {show_ (s.regs.get64 .rax).toNat}" ++
+          match i with
+          | .comi .. => s!" {show_ (bit f.cf 0 + bit f.pf 2 + bit f.af 4 + bit f.zf 6 + bit f.sf 7 + bit f.of 11)}"
+          | _ => ""
+      | _ => "fault"
+    | _ => "not known"
+  | _ => "?"
+
+def arm (is : Array V) (l : String) : String :=
+  match l.splitOn "|" with
+  | [i, v0, v1, v2, x0, x1, fl] =>
+    let g : Kraken.AArch64.XRegOrXzr → BitVec 64
+      | .reg .X0 => .ofNat 64 (hex x0) | .reg .X1 => .ofNat 64 (hex x1) | _ => 0
+    let r : VReg → BitVec 128
+      | .x 0 => .ofNat 128 (hex v0) | .x 1 => .ofNat 128 (hex v1) | .x 2 => .ofNat 128 (hex v2) | _ => 0
+    let n := hex fl
+    let f : Kraken.AArch64.StatusFlags := ⟨n / 8 % 2 == 1, n / 4 % 2 == 1, n / 2 % 2 == 1, n % 2 == 1⟩
+    let (v, x, f) := match (is.getD i.toNat! (.mov d a)).res g f r with
+      | .vec _ v => (v, g (.reg .X0), f)
+      | .gpr _ x => (r (.x 0), x, f)
+      | .flags f => (r (.x 0), g (.reg .X0), f)
+    s!"{show_ v.toNat} {show_ x.toNat} {show_ (bit f.n 3 + bit f.z 2 + bit f.c 1 + bit f.v 0)}"
+  | _ => "?"
+
+def main (args : List String) : IO UInt32 := do
+  match args with
+  | ["arm-list"] => for i in instructions do IO.println (showV i)
+  | [k] =>
+    let is := instructions.toArray
+    let out ← IO.getStdout
+    for l in (← (← IO.getStdin).readToEnd).splitOn "\n" do
+      if !l.isEmpty then out.putStrLn (if k == "x86" then x86 l else arm is l)
+  | _ => return 2
+  return 0
