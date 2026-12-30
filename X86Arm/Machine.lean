@@ -1,13 +1,13 @@
-import X86Arm.Float
+import X86Arm.Elems
 import X86Arm.Micro
 import Kraken.X64.Semantics
 
 /-!
-# The two machines with floating point
+# The two machines with vector registers
 
 Kraken's instructions, and those here for the vector registers: `XInstr` for x86-64 and `AIns` for AArch64. For an
 instruction of Kraken's, a step is Kraken's step. The rest of this file is **our own semantics and is trusted**, like
-`X86Arm/Float.lean`.
+`X86Arm/Float.lean` and `X86Arm/Elems.lean`.
 
 On x86-64 the registers are those of Kraken's `MachineData`, which has them. On AArch64 it has none, so `VData` adds them.
 -/
@@ -118,6 +118,15 @@ inductive XFp
   | toGpr (w : RegWidth) (d : Reg64) (s : Xmm)
   /-- `movmskps`, `movmskpd` -/
   | signs (p : Prec) (d : Reg64) (s : Xmm)
+  /-- on vectors of integers: `d` from `d` and a source -/
+  | vint (op : XInt) (d : Xmm) (s : VSrc)
+  | vshift (op : XShift) (d : Xmm)
+  /-- `pinsrw` -/
+  | insw (i : Fin 8) (d : Xmm) (s : RegOrMem .W16)
+  /-- `pextrw` -/
+  | extw (i : Fin 8) (d : Reg64) (s : Xmm)
+  /-- `pmovmskb` -/
+  | bytes (d : Reg64) (s : Xmm)
   deriving DecidableEq, Repr
 
 abbrev XEffects := Kraken.X64.Effects
@@ -142,6 +151,9 @@ def merge (p : Prec) (full : Bool) (d : BitVec 128) (f : Nat → BitVec p.bits) 
 
 /-- The size of the memory operand of such an operation. -/
 def opSize (p : Prec) (full : Bool) : MSize := if full then .b16 else match p with | .s => .b4 | .d => .b8
+
+/-- The size of a source in memory. -/
+def XInt.size (op : XInt) : MSize := if op.isHalf then .b8 else .b16
 
 def Logic.eval (x y : BitVec 128) : Logic → BitVec 128
   | .and => x &&& y | .bic => x &&& ~~~y | .orr => x ||| y | .eor => x ^^^ y
@@ -188,6 +200,11 @@ def XFp.interp [Labels] (i : XFp) (s : XData) (p : Std.Rco Int64) (next : XData 
   | .signs q d x =>
     let bit (i : Nat) : BitVec 64 := (BitVec.ofBool (lane q (xmm s x) i).msb).setWidth 64 <<< i
     next (setGpr s .W64 d (match q with | .s => bit 0 + bit 1 + bit 2 + bit 3 | .d => bit 0 + bit 1))
+  | .vint op d o => o.read op.size (!op.isHalf) s p fun y => next (setXmm s d (op.eval (xmm s d) y))
+  | .vshift op d => next (setXmm s d (op.eval (xmm s d)))
+  | .insw i d o => o.interp s p fun v s => next (setXmm s d (setElem .h (xmm s d) i v))
+  | .extw i d x => next (setGpr s .W64 d ((elem .h (xmm s x) i).setWidth 64))
+  | .bytes d x => next (setGpr s .W64 d (byteSigns (xmm s x)))
 
 /-- An instruction of Kraken's or one from here. -/
 inductive XInstr
@@ -257,6 +274,14 @@ inductive V
   | toInt (p : Prec) (r : Rnd) (signed : Bool) (w : RegWidth) (d : XReg) (a : VReg)
   /-- `fcvt` from `p` to the other precision -/
   | fcvt (p : Prec) (d a : VReg)
+  /-- on vectors of integers, with two sources -/
+  | two (op : VBin) (d a b : VReg)
+  /-- with one -/
+  | one (op : VUn) (d a : VReg)
+  /-- `mov d.e[i], w0` -/
+  | insr (e : ESize) (d : VReg) (i : Fin e.count) (a : XRegOrXzr)
+  /-- `umov w0, a.e[i]`: zeros above -/
+  | umove (e : ESize) (d : XReg) (a : VReg) (i : Fin e.count)
   deriving DecidableEq, Repr
 
 /-- The value of an offset. -/
@@ -300,6 +325,10 @@ def V.res (g : XRegOrXzr → BitVec 64) (fl : StatusFlags) (r : VReg → BitVec 
   | .scvtf p w d a => .vec d (fill p false fun _ => ofInt p ((g a).setWidth w.bits).toInt)
   | .toInt p r' signed w d a => .gpr d (((Whole.of r' (lane p (r a) 0)).arm w.bits signed).setWidth 64)
   | .fcvt p d a => .vec d (fill p.other false fun _ => convert (lane p (r a) 0))
+  | .two op d a b => .vec d (op.eval (r a) (r b))
+  | .one op d a => .vec d (op.eval (r d) (r a))
+  | .insr e d i a => .vec d (setElem e (r d) i ((g a).setWidth e.bits))
+  | .umove e d a i => .gpr d ((elem e (r a) i).setWidth 64)
   | .ld .. | .st .. => .flags fl
 
 def VData.write (t : VData) : VRes → VData

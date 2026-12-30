@@ -7,8 +7,9 @@ on their exit status. The programs are zlib's own tests, `example`, `infcover` a
 through formats, levels, damaged data and larger amounts. What `run_zlib round` and `minigzip` compress is also given to
 Python's zlib, which is not a translation.
 
-  python3 tests/run_zlib.py [--source zlib-1.3.1.tar.gz] [--levels O2,Os]
+  python3 tests/run_zlib.py [--source zlib-1.3.1.tar.gz] [--levels O2,Os] [--vectors]
 
+With --vectors gcc may use the vector registers.
 Needs what tests/run.py needs, and the net if there is no --source."""
 import argparse, concurrent.futures, hashlib, io, os, pathlib, random, re, subprocess, sys, tarfile, tempfile, time, zlib
 import urllib.request
@@ -26,7 +27,10 @@ FLAGS = ("-S -fpie -mgeneral-regs-only -fcf-protection=none -fno-asynchronous-un
 options = argparse.ArgumentParser(description="zlib, before and after translation")
 options.add_argument("--source", help="the archive zlib-1.3.1.tar.gz, instead of a download")
 options.add_argument("--levels", default="O0,O2,O3,Os")
+options.add_argument("--vectors", action="store_true", help="let gcc use the vector registers")
 options = options.parse_args()
+if options.vectors:
+    FLAGS.remove("-mgeneral-regs-only")
 
 
 def archive():
@@ -143,7 +147,7 @@ with tempfile.TemporaryDirectory() as d, concurrent.futures.ThreadPoolExecutor(o
     list(pool.map(lambda j: check([CC_X86, *FLAGS, "-" + j[0], "-o", d / j[0] / "s" / (j[1].stem + ".s"), j[1]]),
                   [(l, f) for l in levels for f in library]))
     list(pool.map(lambda j: build(source, d, *j), [(l, n, c) for l in levels for n, c in programs.items()]))
-    print(f"zlib 1.3.1 with {len(programs)} programs, translated for {', '.join('-' + l for l in levels)}", flush=True)
+    print(f"zlib 1.3.1 with {len(programs)} programs, translated for {', '.join('-' + l for l in levels)}{' with vectors' * options.vectors}", flush=True)
 
     r, gz = random.Random(2), zlib.compressobj(6, zlib.DEFLATED, 31)
     gz = gz.compress(files["text"]) + gz.flush()

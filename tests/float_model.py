@@ -29,10 +29,21 @@ x86 += [f"cvt{t}{e}2si{q} %xmm1, %{r}" for t in ("", "t") for e in ("ss", "sd") 
 x86 += [f"cvtsi2{e}{q} %{r}, %xmm0" for e in ("ss", "sd") for q, r in (("", "eax"), ("l", "eax"), ("q", "rax"))]
 x86 += ["movd %eax, %xmm0", "movq %rax, %xmm0", "movd %xmm1, %eax", "movq %xmm1, %rax", "movmskps %xmm1, %eax", "movmskpd %xmm1, %eax"]
 
+packed = [o + e for o, es in (("padd", "bwdq"), ("psub", "bwdq"), ("padds", "bw"), ("paddus", "bw"), ("psubs", "bw"), ("psubus", "bw"), ("pcmpeq", "bwd"),
+                            ("pcmpgt", "bwd"), ("pavg", "bw"), ("psll", "wdq"), ("psrl", "wdq"), ("psra", "wd")) for e in es]
+packed += """pmullw pminub pmaxub pminsw pmaxsw pmulhw pmulhuw pmuludq pmaddwd psadbw punpcklbw punpcklwd punpckhbw punpckhwd packsswb packssdw
+  packuswb cvtdq2ps cvtdq2pd cvttps2dq cvtps2dq cvttpd2dq cvtpd2dq cvtps2pd cvtpd2ps""".split()
+x86 += [f"{o} %xmm1, %xmm0" for o in packed] + [f"{o} %xmm0, %xmm0" for o in ("psubb", "pmuludq", "packuswb", "psrlq", "cvtpd2dq")]
+x86 += [f"{o}{e} ${k}, %xmm0" for o, es in (("psll", "wdq"), ("psrl", "wdq"), ("psra", "wd")) for e in es
+        for k in (0, 1, 7, 15, 16, 31, 32, 63, 64, 255)]
+x86 += [f"{o} ${k}, %xmm0" for o in ("pslldq", "psrldq") for k in (0, 1, 7, 8, 15, 16, 255)]
+x86 += [f"{o} ${k}, %xmm1, %xmm0" for o in ("pshuflw", "pshufhw") for k in (0, 0x1b, 0x4e, 0x55, 0xe4, 0xe5, 0xb1, 0xff)]
+x86 += [f"pinsrw ${k}, %eax, %xmm0" for k in range(8)] + [f"pextrw ${k}, %xmm1, %eax" for k in range(8)] + ["pmovmskb %xmm1, %eax"]
+
 
 def lean(*args, text=""):
-    return subprocess.run(["lake", "env", "lean", "--run", "tests/FloatModel.lean", *args], input=text, cwd=here.parent,
-                          capture_output=True, text=True, check=True).stdout.splitlines()
+    return subprocess.run([here.parent / ".lake/build/bin/float_model", *args], input=text, capture_output=True, text=True,
+                          check=True).stdout.splitlines()
 
 
 D = lambda x: struct.unpack("<Q", struct.pack("<d", x))[0]
@@ -62,8 +73,20 @@ def vector():
     return sum(number(floats, 32) << 32 * i for i in range(4))
 
 
+def elements():
+    """Integers of one size, most of them near the ends of their ranges."""
+    bits = random.choice((8, 16, 32, 64))
+    top = 1 << (bits - 1)
+    one = lambda: random.choice((0, 1, 2, top - 1, top, top + 1, 2 * top - 1, 2 * top - 2, top >> 1, random.getrandbits(bits), random.getrandbits(bits)))
+    return sum(one() << i for i in range(0, 128, bits))
+
+
 def pair():
     """Two operands: often close, equal, or equal but for a sign, so that comparisons and differences have work."""
+    if random.getrandbits(1):   # for integers; the second is often a count of a shift
+        a, b, r = elements(), elements(), random.randrange(8)
+        return a, a if r == 0 else a ^ random.getrandbits(128) & random.getrandbits(128) & random.getrandbits(128) if r == 1 else \
+            random.getrandbits(64) << 64 | random.randrange(70) if r < 4 else random.getrandbits(64) << 64 | 1 << random.randrange(64) if r == 4 else b
     a, b, r = vector(), vector(), random.randrange(8)
     return a, a if r == 0 else a ^ (1 << 63 | 1 << 31) if r == 1 else a ^ 1 if r == 2 else b
 
@@ -132,7 +155,7 @@ def compare(kind, instructions, d, pool):
     return not wrong
 
 
-subprocess.run(["lake", "build", "--quiet", "--log-level=error", "X86Arm.FloatText"], cwd=here.parent, check=True)
+subprocess.run(["lake", "build", "--quiet", "--log-level=error", "float_model"], cwd=here.parent, check=True)
 with tempfile.TemporaryDirectory() as d, concurrent.futures.ThreadPoolExecutor(CPUS) as pool:
     good = [compare("x86", x86, d, pool), compare("arm", lean("arm-list"), d, pool)]
 sys.exit(0 if all(good) else 1)

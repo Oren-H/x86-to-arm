@@ -27,3 +27,9 @@ globs = ["X86Arm.+"]
 name = "x86arm"
 root = "Main"
 supportInterpreter = true
+
+# For tests/float_model.py, which builds it.
+[[lean_exe]]
+name = "float_model"
+srcDir = "tests"
+root = "FloatModel"

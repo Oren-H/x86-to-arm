@@ -72,16 +72,6 @@ def uncomment (l : String) : String := Id.run do
     out := out.push (if c == '\t' then ' ' else c)
   return out.trimAscii.toString
 
-def number (s : String) : Option Int :=
-  let (neg, s) := if s.startsWith "-" then (true, (s.drop 1).toString) else (false, s)
-  let (base, ds) := if s.startsWith "0x" then (16, (s.drop 2).toString.toLower.toList) else (10, s.toList)
-  -- a leading 0 is an octal number for the assembler
-  if ds.isEmpty || (base == 10 && ds.length > 1 && ds.head? == some '0') then none else
-  (ds.foldlM (init := (0 : Nat)) fun (n : Nat) (c : Char) =>
-    if c.isDigit then some (base * n + (c.toNat - '0'.toNat))
-    else if base == 16 && 'a' ≤ c && c ≤ 'f' then some (base * n + (c.toNat - 'a'.toNat + 10)) else none).map
-    fun n => if neg then -(n : Int) else n
-
 /-- The bytes of a string constant. An escape that is not known is an error. -/
 def stringBytes (s : String) : Option ByteArray :=
   let rec go : List Char → ByteArray → Option ByteArray
@@ -351,13 +341,15 @@ def usedLabels : XDir → List String
   | .instr (.base i) => i.usedLabels
   | .instr (.fp i) =>
     match i with
-    | .sel _ _ _ _ o | .logic _ _ o | .bin _ _ _ _ o | .sqrt _ _ _ o | .comi _ _ o | .convert _ _ o | .toInt _ _ _ _ o =>
+    | .sel _ _ _ _ o | .logic _ _ o | .bin _ _ _ _ o | .sqrt _ _ _ o | .comi _ _ o | .convert _ _ o | .toInt _ _ _ _ o |
+        .vint _ _ o =>
       match o with
       | .reg _ => []
       | .mem a => a.usedLabels
     | .store _ _ _ a _ => a.usedLabels
     | .ofInt _ _ o => o.usedLabels
-    | .ofGpr .. | .toGpr .. | .signs .. => []
+    | .insw _ _ o => o.usedLabels
+    | .ofGpr .. | .toGpr .. | .signs .. | .vshift .. | .extw .. | .bytes .. => []
   | .word _ e => e.usedLabels
   | _ => []
 
@@ -490,7 +482,7 @@ def renameOp {w : Width} (r : String → String) : Operation w → Operation w
   | .tzcnt d x => .tzcnt d (renameRm r x)
   | o => o
 
-/-- The same for floating point. -/
+/-- The same for the instructions on vector registers. -/
 def renameFp (r : String → String) : XFp → XFp
   | .sel f n al d o => .sel f n al d (src o)
   | .store n al hi a x => .store n al hi (renameAddr r a) x
@@ -501,7 +493,9 @@ def renameFp (r : String → String) : XFp → XFp
   | .convert p d o => .convert p d (src o)
   | .ofInt p d o => .ofInt p d (renameRm r o)
   | .toInt p k w d o => .toInt p k w d (src o)
-  | i => i
+  | .vint op d o => .vint op d (src o)
+  | .insw i d o => .insw i d (renameRm r o)
+  | i@(.ofGpr ..) | i@(.toGpr ..) | i@(.signs ..) | i@(.vshift ..) | i@(.extw ..) | i@(.bytes ..) => i
 where
   src : VSrc → VSrc
     | .mem a => .mem (renameAddr r a)

@@ -670,7 +670,7 @@ where
   /-- No flag changes: what is live after is live before. -/
   keep (c : Option (List M)) : Option (List M) := if live.sub f then c else none
 
-/-! ## Floating point
+/-! ## Floating point and vectors
 
 `xmm0` to `xmm15` are `v0` to `v15`, and `v16` to `v31` are scratch. No code here writes a flag but that of a comparison. -/
 
@@ -758,7 +758,66 @@ def toIntCode (p : Prec) (r : Rnd) (w : RegWidth) (d : XReg) (y : VReg) : List I
     .v (.toInt p r false w T1 y), .m (.lsri w T1 (.reg T1) k), .m (.lsli w T2 (.reg T2) k),
     .m (.alu .add w TS (.reg TS) (.reg T1)), .m (.alu .add w d (.reg TS) (.reg T2))]
 
-/-- **One instruction for floating point.** -/
+/-! ### Vectors of integers -/
+
+/-- `V1 := ` the count `y`, and 127 for a larger one, in each element. -/
+def countCode (e : ESize) (y : VReg) : List V :=
+  [.one (.uqshl .d 57) V1 y, .one (.shift .right .d 57) V1 V1, .one (.dup e) V1 V1]
+
+/-- `V1 := ` a number of 64 bits for each `double` in `y`, `V2 := ` ones where it fits into 32 bits and is an answer. -/
+def fitCode (r : Rnd) (y : VReg) : List V :=
+  [.one (.toInt .d r true) V1 y, .one (.shift .left .d 32) V2 V1, .one (.shift .sright .d 32) V2 V2,
+    .two (.each .eq .d) V2 V2 V1, .cm .eq .d V3 y y, .logic .and V2 V2 V3]
+
+/-- `d := d op y`. The last instruction is the only one that writes `d`, which may be `y`. -/
+def intCode (d y : VReg) : XInt → List V
+  | .bin op e => [.two (.each op e) d d y]
+  | .mulHigh signed => [.two (.mull signed false .h) V1 d y, .two (.mull signed true .h) V2 d y, .two (.uzp true .h) d V1 V2]
+  | .mulEven => [.two (.uzp false .s) V1 d d, .two (.uzp false .s) V2 y y, .two (.mull false false .s) d V1 V2]
+  | .mulAdd => [.two (.mull true false .h) V1 d y, .two (.mull true true .h) V2 d y, .two (.addp .s) d V1 V2]
+  | .sad => [.two (.uabd .b) V1 d y, .one (.uaddlp .b) V1 V1, .one (.uaddlp .h) V1 V1, .one (.uaddlp .s) d V1]
+  | .shift .left e => countCode e y ++ [.two (.shift false e) d d V1]
+  | .shift .right e => countCode e y ++ [.one (.neg e) V1 V1, .two (.shift false e) d d V1]
+  | .shift .sright e => countCode e y ++ [.one (.neg e) V1 V1, .two (.shift true e) d d V1]
+  | .unpack hi e => [.two (.zip hi e) d d y]
+  | .pack signed e => [.one (.xtn signed false e) V1 d, .one (.xtn signed true e) V1 y, .mov d V1]
+  | .shufWords hi a b c e =>
+    let at_ (i : Fin 4) : Fin 8 := if hi then ⟨4 + i.val, by omega⟩ else ⟨i.val, by omega⟩
+    [.mov V1 y, .one (.ins .h (at_ 0) (at_ a)) V1 y, .one (.ins .h (at_ 1) (at_ b)) V1 y,
+      .one (.ins .h (at_ 2) (at_ c)) V1 y, .one (.ins .h (at_ 3) (at_ e)) V1 y, .mov d V1]
+  | .ofInts .s => [.one (.scvtf .s) d y]
+  | .ofInts .d => [.one .sxtl V1 y, .one (.scvtf .d) d V1]
+  -- as in `toIntCode`
+  | .toInts .s r => [.cm .eq .s V1 y y, .not V1 V1, .shl .s V1 V1 31, .one (.toInt .s r false) V2 y,
+      .one (.shift .right .s 31) V2 V2, .one (.toInt .s r true) V3 y, .two (.each .add .s) V2 V3 V2, .two (.each .add .s) d V2 V1]
+  -- the smallest number of 32 bits where there is no answer
+  | .toInts .d r => fitCode r y ++ [.logic .and V1 V1 V2, .not V2 V2, .one (.shift .left .d 31) V2 V2, .logic .orr V1 V1 V2,
+      .fmov .d V2 .XZR, .two (.uzp false .s) d V1 V2]
+  | .convert p => [.one (.fcvt p) d y]
+
+/-- AArch64 has these instructions. -/
+def XInt.ok : XInt → Bool
+  | .bin op e => op.has e
+  | .pack _ e => e = .h || e = .s
+  | _ => true
+
+def vshiftCode (d : VReg) : XShift → List V
+  | .elems .left e n => if n.toNat < e.bits then [.one (.shift .left e n.toNat) d d] else [.fmov .d d .XZR]
+  -- to the right the largest count is the width, and the smallest 1
+  | .elems op e n => if n = 0 then [.mov d d] else [.one (.shift op e (min n.toNat e.bits)) d d]
+  | .bytes left n =>
+    if h : n.toNat < 16 then
+      if h0 : n.toNat = 0 then [.mov d d]
+      else if left then [.fmov .d V1 .XZR, .two (.ext ⟨16 - n.toNat, by omega⟩) d V1 d]
+      else [.fmov .d V1 .XZR, .two (.ext ⟨n.toNat, h⟩) d d V1]
+    else [.fmov .d d .XZR]
+
+/-- `V1 := ` in the lowest 8 bits of each half the signs of the 8 bytes of that half of `x`. The bits above are open. -/
+def gatherCode (x : VReg) : List V :=
+  [.one (.shift .right .b 7) V1 x, .one (.shift .right .h 7) V2 V1, .logic .orr V1 V1 V2,
+    .one (.shift .right .s 14) V2 V1, .logic .orr V1 V1 V2, .one (.shift .right .d 28) V2 V1, .logic .orr V1 V1 V2]
+
+/-- **One instruction for floating point or for vectors.** -/
 def trFp (lab : String → Bool) (f live : Live) (i : XFp) : Option (List I) :=
   match i with
   | .sel g n _ d (.mem a) =>
@@ -804,6 +863,14 @@ def trFp (lab : String → Bool) (f live : Live) (i : XFp) : Option (List I) :=
       .m (.lsri .W64 TS (.reg TS) 31), .m (.lsri .W64 T1 (.reg T1) 31), .m (.lsri .W64 T2 (.reg T2) 31),
       .m (.lsri .W64 TD (.reg TD) 31), .m (.addlsl TS (.reg TS) (.reg T1) 1), .m (.addlsl TS (.reg TS) (.reg T2) 2),
       .m (.addlsl (gpr d) (.reg TS) (.reg TD) 3)])
+  | .vint op d o =>
+    if !op.ok then none else keep ((vecSrc lab op.size o).map fun (c, y) => c ++ (intCode (.x d) y op).map I.v)
+  | .vshift op d => keep (some ((vshiftCode (.x d) op).map I.v))
+  | .insw i d o => keep ((fetch lab TS o).map fun l => l.code.map I.m ++ [.v (.insr .h (.x d) i (.reg l.reg))])
+  | .extw i d x => keep (some [.v (.umove .h (gpr d) (.x x) i)])
+  | .bytes d x =>
+    keep (some ((gatherCode (.x x)).map I.v ++ [.v (.umove .b TS V1 0), .v (.umove .b T1 V1 8), .m (.lsli .W64 T1 (.reg T1) 8),
+      .m (.alu .orr .W64 (gpr d) (.reg TS) (.reg T1))]))
 where
   /-- No flag changes: what is live after is live before. -/
   keep (c : Option (List I)) : Option (List I) := if live.sub f then c else none

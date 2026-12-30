@@ -1,4 +1,4 @@
-import X86Arm.FloatOps
+import X86Arm.IntOps
 import X86Arm.Place
 
 /-!

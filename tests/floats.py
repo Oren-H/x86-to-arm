@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""tests/floats.py: makes tests/floats.s, which has a function for each instruction for floating point, with its operand in a
-register and in memory, on changing registers and addresses. Each also shows that the instruction leaves the flags alone, or
+"""tests/floats.py: makes tests/floats.s, which has a function for each instruction for floating point and on vectors of
+integers, with its operand in a register and in memory, on changing registers and addresses. Each also shows that the instruction leaves the flags alone, or
 uses the flags it writes. The driver calls them with the arguments rdi, rsi, rdx, rcx and prints rax."""
 import pathlib, random, re
 
@@ -40,9 +40,39 @@ simple += """andps andpd pand andnps andnpd pandn orps orpd por xorps xorpd pxor
   unpckhpd punpckldq punpckhdq punpcklqdq punpckhqdq movss movsd movq movaps movapd movdqa movups movupd movdqu""".split()
 for o in simple:
     two(o, o)
-for o, ks in ("shufps", (0, 0x1b, 0x4e, 0xe5, 0xd8)), ("pshufd", (0, 0x1b, 0x4e, 0xe5, 0xf5)), ("shufpd", range(4)), ("cmpsd", range(8)), ("cmpps", (1, 6)):
+for o, ks in ("shufps", (0, 0x1b, 0x4e, 0xe5, 0xd8)), ("pshufd", (0, 0x1b, 0x4e, 0xe0, 0xe5, 0xf5)), ("shufpd", range(4)), ("cmpsd", range(8)), ("cmpps", (1, 6)):
     for k in ks:
-        two(f"{o}_{k}", f"{o} ${k},")
+        two(f"{o}_{k}", f"{o} ${random.choice((k, hex(k)))},")
+
+# on vectors of integers; the driver has other arguments for them
+floating, names = names, []
+packed = [o + e for o, es in (("padd", "bwdq"), ("psub", "bwdq"), ("padds", "bw"), ("paddus", "bw"), ("psubs", "bw"), ("psubus", "bw"), ("pcmpeq", "bwd"),
+                              ("pcmpgt", "bwd"), ("pavg", "bw"), ("psll", "wdq"), ("psrl", "wdq"), ("psra", "wd")) for e in es]
+packed += """pmullw pminub pmaxub pminsw pmaxsw pmulhw pmulhuw pmuludq pmaddwd psadbw punpcklbw punpcklwd punpckhbw punpckhwd packsswb packssdw
+  packuswb cvtdq2ps cvtdq2pd cvttps2dq cvtps2dq cvttpd2dq cvtpd2dq cvtps2pd cvtpd2ps""".split()
+for o in packed:
+    two(o, o)
+for o in "pshuflw", "pshufhw":
+    for k in 0, 0x1b, 0x4e, 0xe5, 0xd8:
+        two(f"{o}_{k}", f"{o} ${random.choice((k, hex(k)))},")
+for o, ks in ("psllw", (0, 3, 15, 16)), ("pslld", (1, 31, 32)), ("psllq", (9, 63, 64)), ("psrlw", (0, 3, 15, 16)), ("psrld", (1, 31, 32)), \
+        ("psrlq", (9, 63, 64)), ("psraw", (0, 3, 15, 16)), ("psrad", (1, 31, 255)), ("pslldq", (0, 1, 8, 15, 16)), ("psrldq", (0, 1, 8, 15, 16)):
+    lines, regs = ["movq $0, 72(%rsp)", "cmpq %rsi, %rdi"], random.sample(range(16), len(ks))
+    for k, x in zip(ks, regs):
+        lines += [f"movups {place(k % 9)}, %xmm{x}", f"{o} ${k}, %xmm{x}"]
+    function(o + "_all", lines + flags + [f"movups %xmm{x}, 32(%rsp)" if i == 0 else f"paddq %xmm{x}, %xmm{regs[0]}" for i, x in enumerate(regs)] +
+             [f"movups %xmm{regs[0]}, {place(48)}"] + mix)
+for k in range(8):
+    x, y = random.sample(range(16), 2)
+    function(f"pinsrw_{k}", [f"movups (%rsp), %xmm{x}", f"movaps %xmm{x}, %xmm{y}", "movq $0, 72(%rsp)", "cmpq %rsi, %rdi", f"pinsrw ${k}, %edx, %xmm{x}", f"pinsrw ${k}, {place(27)}, %xmm{y}",
+             f"pextrw ${7 - k}, %xmm{x}, %r8d", f"pextrw ${k}, %xmm{y}, %ecx", *flags, f"movups %xmm{x}, 32(%rsp)", f"movups %xmm{y}, 48(%rsp)", *mix,
+             "leaq (%rax,%r8,8), %rax", "addq %rcx, %rax"])
+function("pmovmskb_all", ["movups (%rsp), %xmm3", "movups 13(%rsp), %xmm11", "cmpq %rsi, %rdi", "pmovmskb %xmm3, %eax", "pmovmskb %xmm11, %r8d", *flags, "shlq $16, %r8",
+         "orq %r8, %rax", "xorq 64(%rsp), %rax"])
+# labels of several files, and alignment: operands in the data
+function("pconstants", """movq $0, 64(%rsp); movq $0, 72(%rsp); movups (%rsp), %xmm0; movups 16(%rsp), %xmm1; pand mask+16(%rip), %xmm0; paddw words(%rip), %xmm0; pmullw words(%rip), %xmm1; psraw words+16(%rip), %xmm1
+  pinsrw $2, words+6(%rip), %xmm1; pxor %xmm1, %xmm0; movups %xmm0, 32(%rsp); movups %xmm1, 48(%rsp)""".replace("\n", ";").split(";") + mix)
+integer, names = names, floating
 
 for o in "ucomisd comisd ucomiss comiss".split():
     x, y = random.sample(range(16), 2)
@@ -64,7 +94,7 @@ for e in "ss", "sd":
         function(f"cvt{t}{e}2si_all", [f"movq %rdi, %xmm{x}", "cmpq %rsi, %rdi", f"cvt{t}{e}2sil %xmm{x}, %eax", f"cvt{t}{e}2siq %xmm{x}, %r8",
                  f"cvt{t}{e}2sil {place(16)}, %r9d", f"cvt{t}{e}2siq {place(16)}, %rdx", *flags, "rolq $9, %rax", "xorq %r8, %rax", "rolq $9, %rax", "xorq %r9, %rax",
                  "rolq $9, %rax", "xorq %rdx, %rax", "xorq 64(%rsp), %rax"])
-    function(f"cvtsi2{e}_all", [f"movups 8(%rsp), %xmm{x}", "cmpq %rsi, %rdi", f"cvtsi2{e}l %edi, %xmm{x}", f"movups %xmm{x}, 32(%rsp)", f"cvtsi2{e}q %rdi, %xmm{y}",
+    function(f"cvtsi2{e}_all", [f"movups 8(%rsp), %xmm{x}", f"movups 8(%rsp), %xmm{y}", "cmpq %rsi, %rdi", f"cvtsi2{e}l %edi, %xmm{x}", f"movups %xmm{x}, 32(%rsp)", f"cvtsi2{e}q %rdi, %xmm{y}",
              f"cvtsi2{e}q %rsi, %xmm{x}", f"movlps %xmm{x}, 48(%rsp)", f"cvtsi2{e}l {place(16)}, %xmm{x}", f"movlps %xmm{x}, 56(%rsp)", f"cvtsi2{e}q {place(24)}, %xmm{x}",
              f"cvtsi2{e} %edi, %xmm{y}", *flags, f"movq %xmm{x}, 72(%rsp)", f"movq %xmm{y}, %r8", *mix, "xorq %r8, %rax"])
 
@@ -92,7 +122,8 @@ text = "# Made by tests/floats.py\n.text\n" + re.sub(r"(?m)^ *(.*:)$", r"\1", re
 text += """
 .section .rodata
 .balign 16
-mask: .quad 0x7fffffffffffffff, 0
+mask: .quad 0x7fffffffffffffff, 0, 0xff00ff00ff00ff00, 0x0ff00ff00ff00ff0
+words: .quad 0x0001000200030004, 0x7fff8000ffff0101, 3, 0
 sign: .quad 0x8000000000000000, 0
 three: .quad 0x4008000000000000
 table: .quad 0xbff8000000000000, 0x3fb999999999999a, 0x7e37e43c8800759c, 1   # -1.5, 0.1, 1e300, the smallest one
@@ -102,4 +133,5 @@ cell: .zero 16
 """
 here = pathlib.Path(__file__).resolve().parent
 (here / "floats.s").write_text(text)
-(here / "floats.h").write_text("/* Made by tests/floats.py */\n#define FLOATS(X) " + " \\\n  ".join(f"X({n})" for n in names) + "\n")
+(here / "floats.h").write_text("/* Made by tests/floats.py */\n#define FLOATS(X) " + " \\\n  ".join(f"X({n})" for n in names) + "\n" +
+                                "#define INTEGERS(X) " + " \\\n  ".join(f"X({n})" for n in integer) + "\n")

@@ -68,9 +68,16 @@ static double call_direct(void *f, double a, float b, int64_t i, double c, float
 #define FLOATS_C(X, O) \
   X(f_poly##O) X(f_polyf##O) X(f_mixed##O) X(f_compare##O) X(f_comparef##O) X(f_choose##O) X(f_sign##O) X(f_root##O) X(f_from##O) \
   X(f_to##O) X(f_newton##O) X(f_mandel##O) X(f_struct##O) X(f_matrix##O) X(f_many##O) X(f_table##O) X(f_exponent##O) X(f_constants##O)
+#define VECTORS_T(X, T) X(T##_add) X(T##_sub) X(T##_mul) X(T##_and) X(T##_shl) X(T##_shr) X(T##_shls) X(T##_shrs) X(T##_min) X(T##_max) \
+  X(T##_eq) X(T##_neg) X(T##_abs) X(T##_mean) X(T##_mulc) X(T##_div)
+#define VECTORS(X) VECTORS_T(X, v_i8) VECTORS_T(X, v_u8) VECTORS_T(X, v_i16) VECTORS_T(X, v_u16) VECTORS_T(X, v_i32) VECTORS_T(X, v_u32) \
+  VECTORS_T(X, v_i64) VECTORS_T(X, v_u64) X(v_8to16) X(v_u8to32) X(v_16to64) X(v_u32to64) X(v_32to64) X(v_64to8) X(v_32to16) X(v_clip8) X(v_clip16) \
+  X(v_swap) X(v_swap8) X(v_pairs) X(v_sum8) X(v_sum16) X(v_sum32) X(v_dot16) X(v_dot8) X(v_dot32) X(v_sad) X(v_xor) X(v_max16) X(v_min8) X(v_max32) \
+  X(v_count) X(v_adds) X(v_addus) X(v_avg) X(v_mulhi) X(v_madd) X(v_sadw) X(v_pack) X(v_packd) X(v_bytes) X(v_words) X(v_insert) X(v_count2) X(v_mask) X(v_length)
+#define VECTORS_F(X) X(v_itof) X(v_itod) X(v_ftoi) X(v_dtoi) X(v_ftod) X(v_dtof) X(v_stof)
 #define DECLARE(f, w) extern void f(void);
 #define DECLARE1(f) extern void f(void);
-FLOATS(DECLARE1) FLOATS_C(DECLARE1,) FLOATS_C(DECLARE1, _O0) FLOATS_C(DECLARE1, _Os)
+FLOATS(DECLARE1) INTEGERS(DECLARE1) VECTORS(DECLARE1) VECTORS_F(DECLARE1) FLOATS_C(DECLARE1,) FLOATS_C(DECLARE1, _O0) FLOATS_C(DECLARE1, _Os)
 FUNCTIONS(DECLARE) NARROW(DECLARE,) NARROW(DECLARE, _O0) SMALL(DECLARE,) SMALL(DECLARE, _O0) SMALL(DECLARE, _Os)
 #define BYTES(O) put##O(void), crc_step##O(void), swap16##O(void)
 extern void BYTES(), BYTES(_O0), BYTES(_Os);
@@ -124,6 +131,22 @@ static u64 fbits(void) {
 #define FEW(f) for (int i = 0; i < 400; i++) { \
   u64 a = fbits(), b = i % 5 ? fbits() : a, c = fbits(), d = i % 7 ? fbits() : c; \
   if (i % 11 == 0) b = a ^ 0x8000000080000000; if (i % 13 == 0) c = a; \
+  printf(#f " %llx %llx %llx %llx = %llx\n", (long long)a, (long long)b, (long long)c, (long long)d, (long long)call((void *)f, a, b, c, d)); }
+
+/* Half a vector: numbers of one size, many of them near the ends of its range. */
+static u64 vector_half(void) {
+  int bits = 8 << (rnd() >> 62);
+  u64 top = 1ull << (bits - 1), all = top * 2 - 1, v = 0;
+  for (int i = 0; i < 64; i += bits) {
+    u64 r = rnd(), edge[] = {0, 1, top - 1, top, top + 1, all, all - 1, top >> 1};
+    v |= ((r >> 62 ? edge[(r >> 8) % 8] : r >> 20) & all) << i;
+  }
+  return v;
+}
+/* of x = b:a and y = d:c some are equal, and c is often a count for a shift */
+#define PACKED(f) for (int i = 0; i < 400; i++) { \
+  u64 a = vector_half(), b = vector_half(), c = i % 5 ? vector_half() : a ^ (rnd() & rnd() & rnd()), d = i % 7 ? vector_half() : b; \
+  if (i % 3 == 0) c = rnd() % 70; if (i % 40 == 0) c = 1ull << (rnd() >> 58); \
   printf(#f " %llx %llx %llx %llx = %llx\n", (long long)a, (long long)b, (long long)c, (long long)d, (long long)call((void *)f, a, b, c, d)); }
 
 /* The division of `high:low` by b, 2 * w bits by w, if x86-64 has no fault there: every number that f writes. */
@@ -217,6 +240,11 @@ int main(void) {
   for (int i = 0; i < 5; i++) printf("same %d\n", (int)call((void *)same, (u64)s[i], 0, 0, 0));
   signed_division();
   FLOATS(FEW)
+  INTEGERS(PACKED)
+  INTEGERS(FEW)
+  VECTORS(PACKED)
+  VECTORS_F(FEW)
+  VECTORS_F(PACKED)
 #define EACH_LEVEL(X) X() X(_O0) X(_Os)
 #define LEVEL(O) for (int k = 0; k < 6; k++) { FLOATS_C(FEW, O) }
   EACH_LEVEL(LEVEL)

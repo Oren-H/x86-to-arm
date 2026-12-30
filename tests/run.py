@@ -31,6 +31,7 @@ for name, level in ("small_c", ""), ("small_O0", "_O0"), ("small_Os", "_Os"):
     compiled[name] = ["-" + (level[1:] or "O2"), f"-DNAME(f)=f##{level}" if level else "-DNAME(f)=f", "small_c.c"]
 for name, level in ("floats_c", ""), ("floats_O0", "_O0"), ("floats_Os", "_Os"):
     compiled[name] = ["-" + (level[1:] or "O2"), f"-DNAME(f)=f##{level}" if level else "-DNAME(f)=f", "floats_c.c"]
+compiled["vectors_c"] = ["-O3", "-DNAME(f)=f", "vectors_c.c"]
 programs = {"words": (["12"], (here / "programs/words.c").read_text()), "calls": (["one", "two"], ""),
             "format": ([], "1 2 3,4;5x 77 end word"),
             "numbers": ([], "3.5 -1.25 1e3 2.5 0.1 7 -0 1e-3 0x1p4 12.75 stop 6.5")}   # their arguments and their input
@@ -94,7 +95,7 @@ def whole_library(d):
 
 if "--compile" in sys.argv:
     for name, options in compiled.items():
-        flags = [f for f in FLAGS if "floats" not in name and "numbers" not in name or f != "-mgeneral-regs-only"]
+        flags = [f for f in FLAGS if not re.search("floats|numbers|vectors", name) or f != "-mgeneral-regs-only"]
         subprocess.run([CC_X86, *flags, "-o", name + ".s", *options], check=True, cwd=here)
 runtime = [*sorted((here.parent / "runtime").glob("*.s")), *sorted((here.parent / "runtime").glob("*.c"))]
 ok = True

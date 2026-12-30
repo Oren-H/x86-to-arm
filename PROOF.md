@@ -54,6 +54,17 @@
     x86-64 clears `sf` and `of`, which this code does not show: they must not be live.
   - *Conversions to integers* with no answer give `0x80000000` or `0x8000000000000000` on x86-64, the nearest integer or 0 on
     AArch64. The code detects that case and puts x86-64's number.
+- **Vectors of integers** (`intCode`, `vshiftCode`, `gatherCode`; `Elems.lean`, `ElemSound.lean`, `IntOps.lean`). Most operations
+  on elements are one instruction on both machines, `paddw` and `add v.8h`. What differs is:
+  - *Shifts.* x86-64 shifts all elements by one count of 64 bits, and a count beyond their size gives zeros, or copies of the
+    sign. `ushl` and `sshl` take a signed count of 8 bits from each element, to the left, or to the right if it is negative.
+    The code makes the count at most 127, which is beyond every size, copies it to all elements, and negates it for a right shift.
+  - *Products.* `pmulhw`, `pmuludq` and `pmaddwd` are the long products of the low and the high halves, of which `uzp1`, `uzp2` or
+    `addp` take the parts. `psadbw` is `uabd` and three additions of neighbours.
+  - *`pmovmskb`*, a bit for each byte, has no counterpart: the code keeps one bit of each byte, and three times shifts
+    and ORs neighbours together, until each half of the register has its eight bits in one byte.
+  - *Conversions to integers* give the number `0x80000000` where there is no answer, as above, for each element by itself.
+  - The destination may be the source. So the code makes in scratch registers what it needs after it has written the destination.
 - What `translate` does not know, it refuses: its answer is `none`.
 - `translateProgram` (`X86Arm/WholeProgram.lean`) is `translate` with a list of entries, the labels where a caller may
   come in. There no flag may be live. `Main.lean` runs it on the files that it has read.
@@ -67,7 +78,7 @@ axioms of the three `..._exact` and of the last four.
 |---|---|---|
 | `M.sound` | `MicroSound.lean` | what each emitted instruction does, from Kraken's AArch64 semantics |
 | `ins_sound` | `Vec.lean` | the same for the instructions on vector registers, from our semantics in `Machine.lean` |
-| `trFp_sim` | `FloatOps.lean` | the code for each x86-64 instruction for floating point does what the instruction does |
+| `trFp_sim` | `IntOps.lean` | the code for each x86-64 instruction for floating point or on a vector of integers does what the instruction does |
 | `op_quiet` | `Quiet.lean` | the operations on integers change no vector register, and those of `keepsStatus` no flag |
 | `trOp_sim` | `Op.lean` | the code for each x86-64 operation other than jumps, calls and returns does what the operation does |
 | `cwtd_exact`, `cltd_exact`, `cqto_exact` | `SmallDiv.lean`, `SignedDiv.lean` | the instructions that `Main.lean` puts for `cwtd`, `cltd` and `cqto` set `dx`, `edx` or `rdx` to the sign and change nothing else |
@@ -102,13 +113,14 @@ What it asks of the real one: a function gives the same results on both machines
 registers that x86-64 wants kept; its own memory counts as memory of both programs. For `qsort` and `bsearch`, which
 call back into the program, the assumption includes those calls.
 
-**The semantics of floating point is our own.** Kraken has the vector registers of x86-64, but no instruction for one number
+**The semantics of floating point and of vectors of integers is our own.** Kraken has the vector registers of x86-64, but no instruction for one number
 in them, and nothing of this for AArch64. `Machine.lean` puts such instructions beside Kraken's (`XInstr`, `AIns`); for an
 instruction of Kraken's a step is still Kraken's. The values are those of the model of IEEE 754 that comes with Lean
 (`Float.Model`), computed on bits and never by the processor that runs Lean; the bits of NaNs, and which numbers are in range
 for an integer, are written out in `Float.lean` for each machine. It assumes the state in which Linux starts a program: rounding to nearest,
 no trap, denormal numbers kept. It leaves out the exception flags in `MXCSR` and `FPSR`. An instruction that would change
-that state (`ldmxcsr`) is refused, but the library could (`fesetround`, not on the list).
+that state (`ldmxcsr`) is refused, but the library could (`fesetround`, not on the list). The operations on vectors of integers
+are in `Elems.lean`, each written element by element as the manuals of Intel and ARM give it.
 
 **Why two placements?** An x86-64 program can compute with addresses, and jump to any address by a `ret`. At a place
 where a flag is live, the AArch64 code may only be entered by the jumps that `translate` has seen. So such a place gets
@@ -134,7 +146,7 @@ The theorem is about `q`, a list of directives. These steps are outside it:
 
 1. **Reading.** `Main.lean` makes `p` of the files: the code of all files, then `.rodata`, `.data` and `.bss`, with an
    `.align` between each two, for which a placement may take any size. So the linker may move the sections apart, but has
-   to keep this order, as it does by default. Instructions go through Kraken's parser, those for floating point
+   to keep this order, as it does by default. Instructions go through Kraken's parser, those on vector registers
    through `floatItem` (`FloatText.lean`), with Kraken's parser for their addresses. gcc's `.set .LC1,.LC0+4`, for a constant that is a
    part of another one, is read as if each `.LC1(%rip)` were `.LC0+4(%rip)`. Alignments inside the code are left
    out, as they only move it, and so are symbol types and sizes. `cltq`, `cwtl` and `cbtw` are read as `movslq %eax, %rax`,
@@ -168,26 +180,27 @@ The theorem is about `q`, a list of directives. These steps are outside it:
 
 ## What is taken for granted
 
-1. **The machines**: that a processor does what Kraken's semantics says, and ours for floating point. It covers one thread and memory that nobody else
+1. **The machines**: that a processor does what Kraken's semantics says, and ours for the vector registers. It covers one thread and memory that nobody else
    writes.
 2. **Lean's kernel** and the three axioms.
 3. For a program made with `x86arm`: the steps above, and `Lib.Implemented` if it calls the C library.
 
 ## What is tested
 
-`tests/run.py` runs about 600 functions on both machines (AArch64 under qemu) and compares 900 thousand answers, and the
+`tests/run.py` runs about 1100 functions on both machines (AArch64 under qemu) and compares 1.1 million answers, and the
 output of four programs that use the C library. Changed instructions put into the translation by hand were noticed nearly
 always; those that were not and that somebody looked at made no difference to a result. The same with each single
 instruction of `runtime/x86_library.s` and `runtime/x86_call.s` left out: four of 96 were not noticed, two frame pointers
 and twice the last arguments, which no function on the list and none in the tests has.
 
-`tests/float_model.py` compares `Float.lean` and `Machine.lean` with an x86-64 processor and with qemu, one instruction at a
-time. With 1200 inputs for each of 245 instructions there was no difference. Random C functions with floating point, compiled
+`tests/float_model.py` compares `Float.lean`, `Elems.lean` and `Machine.lean` with an x86-64 processor and with qemu, one instruction
+at a time. With 1200 inputs for each of 343 instructions of x86-64 and 408 of AArch64 there was no difference. Random C functions with floating point, compiled
 with five settings of gcc, gave 1.2 million answers, the same before and after translation; that was done once, and is not in `tests/`.
+So was a run of `tests/vectors_c.c`, loops over integers and SSE2 intrinsics, compiled in four more ways than the `-O3` of `tests/run.py`.
 
 `tests/run_zlib.py` does the same with zlib 1.3.1, compiled with `-O0`, `-O2`, `-O3` and `-Os`: the results, messages,
 files and exit status of zlib's own test programs, and of `tests/run_zlib.c` with many settings, inputs and damaged files,
-are the same on both machines.
+are the same on both machines. With `--vectors` gcc may use vectors in it; that was run with `-O2` and `-O3`.
 Of Doppio's checker, 626 thousand directives, `x86arm` makes the same instructions and data as the earlier program that
 the port was built with, whose output ran on the 238 files of the Lean Kernel Arena with the same answers as the original.
 

@@ -12,21 +12,21 @@ It was written for the ARM port of Doppio. That port, with its own copy of the t
 |---|---|
 | `README.md` | status, what is translated and what is not, an example, ideas for the next steps |
 | `PROOF.md` | how the translation works, the theorems, what is outside them |
-| `X86Arm/Translate.lean` | the translator itself, about 930 lines |
+| `X86Arm/Translate.lean` | the translator itself, about 990 lines |
 
 ## Structure
 
-- `X86Arm/`, in the order of the imports: `Bits`, `Micro` (the emitted instructions), `Float` and
-  `Machine` (the two machines with floating point; `V` are the emitted instructions on vector registers), `Access`, `MicroSound` (what they
+- `X86Arm/`, in the order of the imports: `Bits`, `Micro` (the emitted instructions), `Float`, `Elems` (elements of vectors of integers) and
+  `Machine` (the two machines with floating point and vectors; `V` are the emitted instructions on vector registers), `Access`, `MicroSound` (what they
   do), `Translate`, `XVal`, `Fetch`, `Flags`, `Compute`, `Ops`, `Ops2`, `Moves`, `MulDiv`, `SignedDiv`, `WideMul`, `Narrow`,
   `NarrowCarry`, `SmallDiv`, `Rotate`, `BitOps`, `Strings` (one kind of operation after the other), `Op` (`trOp_sim`), `Quiet` (what they
-  leave alone), `Vec`, `FloatSound`, `FloatCode`, `FloatOps` (floating point, `trFp_sim`), `Run`, `Layout`, `Place`, `Control`, `Indirect` (jumps and calls
+  leave alone), `Vec`, `FloatSound`, `FloatCode`, `FloatOps` (floating point), `ElemSound`, `IntOps` (vectors of integers, `trFp_sim`), `Run`, `Layout`, `Place`, `Control`, `Indirect` (jumps and calls
   through registers and memory, and the data), `Loop` (`rep`), `Program` (`translate_sound`, the main theorem),
   `WholeProgram` (`translateProgram_returns`, about what the command line runs), `Library`
   (`translateProgram_returns_lib`, about programs that call a library).
 - **Checked, so not trusted**: `X86Arm/Annotate.lean`, which finds the live flags. `translate` refuses a wrong annotation.
-- **Trusted, and the theorems stand on it**: `X86Arm/Float.lean` and `X86Arm/Machine.lean`, our semantics of the instructions for
-  floating point on both machines, as Kraken has none. After a change run `tests/float_model.py`.
+- **Trusted, and the theorems stand on it**: `X86Arm/Float.lean`, `X86Arm/Elems.lean` and `X86Arm/Machine.lean`, our semantics of the
+  instructions for floating point and on vectors of integers on both machines, as Kraken has none. After a change run `tests/float_model.py`.
 - **Trusted, though no theorem speaks of it**: `Main.lean` and `X86Arm/FloatText.lean` (read and print assembly text), `X86Arm/CLibrary.lean` (the
   functions of the C library that may be called, and their adapters) and all of `runtime/`. A bug there gives a wrong
   program with a right proof. Keep them small, and test changes.
@@ -44,8 +44,8 @@ It was written for the ARM port of Doppio. That port, with its own copy of the t
   `Micro.lean` and `MicroSound.lean`; a test in a `.s` file of `tests/` and in `tests/driver.c` that uses its result and its flags; and
   the list in `README.md`. If it was an example in `tests/refused/`, take that out. A folder
   there is one program of several files.
-- A new instruction for floating point needs instead: its semantics in `Machine.lean`, and `V` and its semantics if it emits a new one;
-  the case in `trFp`; its proof in `FloatOps.lean` (`trFp_sim`); reading and printing in `FloatText.lean`; a line in the lists of
+- A new instruction for floating point or on vectors needs instead: its semantics in `Machine.lean` (`Elems.lean` for vectors of integers), and `V` and its semantics if it emits a new one;
+  the case in `trFp`; its proof in `FloatOps.lean` or `IntOps.lean` (`trFp_sim`); reading and printing in `FloatText.lean`; a line in the lists of
   `tests/float_model.py` (x86-64) or `tests/FloatModel.lean` (AArch64) and of `tests/floats.py`; and the list in `README.md`.
 - A new function of the C library goes into a list of `X86Arm/CLibrary.lean`, and only if every argument, result, flag
   number and structure is the same on x86-64 and AArch64 Linux. If one is not, or if it takes a function, it needs code of
@@ -60,9 +60,9 @@ It was written for the ARM port of Doppio. That port, with its own copy of the t
 ```bash
 lake build                        # the translator, its proof, the program; two minutes from nothing
 ./x86arm FILE.s ... [-o OUT.s]    # translate
-python3 tests/run.py              # the tests, 45 seconds; --compile makes the .s files of the C files anew
+python3 tests/run.py              # the tests, a minute; --compile makes the .s files of the C files anew
 python3 tests/float_model.py      # our semantics of floating point against processors, 20 seconds
-python3 tests/run_zlib.py         # zlib before and after translation, two minutes; downloads it
+python3 tests/run_zlib.py         # zlib before and after translation, two minutes; downloads it; --vectors lets gcc use vectors
 python3 tests/floats.py           # makes tests/floats.s and tests/floats.h
 python3 tests/small.py            # makes tests/small.s
 ```

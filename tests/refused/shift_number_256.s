@@ -1,5 +1,5 @@
     .text
     .globl f
 f:
-    paddd %xmm1, %xmm0
+    psllw $256, %xmm0
     ret

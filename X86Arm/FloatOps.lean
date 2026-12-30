@@ -3,7 +3,8 @@ import X86Arm.FloatCode
 /-!
 # The instructions for floating point
 
-`trFp_sim`: the code that `trFp` gives does what the instruction does.
+The code that `trFp` gives does what the instruction does: one theorem for each kind of instruction for floating point, and
+for moves and logic. `X86Arm/IntOps.lean` has those on vectors of integers, and `trFp_sim` for all.
 -/
 
 namespace X86Arm
@@ -667,22 +668,5 @@ theorem signs_sim {f live : Live} {p d x} {c} (h : trFp lab f live (.signs p d x
         ((lane .s (xmm s x) 2).setWidth 64 >>> 31) <<< 2 + ((lane .s (xmm s x) 3).setWidth 64 >>> 31) <<< 3 = _
       rw [bit31, bit31, bit31, bit31]
       simp
-
-/-- **The simulation of an instruction for floating point.** -/
-theorem trFp_sim {f live : Live} (i : XFp) {c} (h : trFp lab f live i = some c) {s b} (hr : RelF f s b)
-    (hx : FRuns A lab Rd Wr i s) : FSim A lab Rd Wr live i c s b := by
-  cases i with
-  | sel => exact sel_sim h hr hx
-  | store => exact store_sim h hr hx
-  | logic => exact logic_sim h hr hx
-  | bin => exact bin_sim h hr hx
-  | sqrt => exact sqrt_sim h hr hx
-  | comi => exact comi_sim h hr hx
-  | convert => exact convert_sim h hr hx
-  | ofInt => exact ofInt_sim h hr hx
-  | toInt => exact toInt_sim h hr hx
-  | ofGpr => exact ofGpr_sim h hr
-  | toGpr => exact toGpr_sim h hr
-  | signs => exact signs_sim h hr
 
 end X86Arm

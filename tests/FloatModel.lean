@@ -18,7 +18,27 @@ def d : VReg := .x 0
 def a : VReg := .x 1
 def b : VReg := .x 2
 
+def esizes : List ESize := [.b, .h, .s, .d]
+
+/-- Those on vectors of integers, as far as `intCode` and the like use them. -/
+def intInstructions : List V :=
+  [IBin.add, .sub, .addS, .addU, .subS, .subU, .mul, .eq, .gt, .minU, .maxU, .minS, .maxS, .avg].flatMap (fun op =>
+    (esizes.filter (op.has ·)).map fun e => .two (.each op e) d a b) ++
+  esizes.flatMap (fun e => (full.map fun s => .two (.shift s e) d a b) ++ (full.map fun hi => .two (.zip hi e) d a b) ++
+    (full.map fun o => .two (.uzp o e) d a b) ++ [.two (.addp e) d a b, .one (.dup e) d a, .one (.neg e) d a, .one (.uqshl e (e.bits - 7)) d a] ++
+    [0, 1, 7, e.bits - 1].map (fun k => .one (.shift .left e k) d a) ++
+    [Shift.right, .sright].flatMap (fun op => [1, 7, e.bits - 1, e.bits].map fun k => .one (.shift op e k) d a) ++
+    (fins e.count).flatMap (fun i => [.one (.ins e i ⟨0, by cases e <;> decide⟩) d a, .one (.ins e ⟨0, by cases e <;> decide⟩ i) d a,
+      .insr e d i (.reg .X1), .umove e .X0 a i])) ++
+  [ESize.b, .h, .s].flatMap (fun e => .two (.uabd e) d a b :: .one (.uaddlp e) d a ::
+    full.flatMap fun s => full.map fun hi => .two (.mull s hi e) d a b) ++
+  [ESize.h, .s, .d].flatMap (fun e => full.flatMap fun s => full.map fun hi => .one (.xtn s hi e) d a) ++
+  (fins 16).map (fun k => .two (.ext k) d a b) ++ [.one .sxtl d a] ++
+  precs'.flatMap fun p => [.one (.scvtf p) d a, .one (.fcvt p) d a] ++
+    [Rnd.zero, .near].flatMap fun r => full.map fun s => .one (.toInt p r s) d a
+
 def instructions : List V :=
+  intInstructions ++
   [.mov d a, .not d a, .bsl d a b] ++ [Logic.and, .bic, .orr, .eor].map (.logic · d a b) ++
   precs'.flatMap fun p =>
     (fins p.count).flatMap (fun i => .umov p .X0 a i :: (fins p.count).map (.ins p d i a ·)) ++

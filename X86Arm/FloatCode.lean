@@ -73,7 +73,7 @@ theorem write_other (t : VState) {d r : VReg} (v) (h : r ≠ d) : (t.write (.vec
 /-- The vector register that an instruction writes. -/
 def V.dst : V → Option VReg
   | .mov d _ | .ins _ d .. | .fmov _ d _ | .bin _ _ _ d .. | .sqrt _ _ d _ | .cm _ _ d .. | .logic _ d .. | .not d _
-  | .bsl d .. | .shl _ d .. | .scvtf _ _ d _ | .fcvt _ d _ => some d
+  | .bsl d .. | .shl _ d .. | .scvtf _ _ d _ | .fcvt _ d _ | .two _ d .. | .one _ d _ | .insr _ d .. => some d
   | _ => none
 
 theorem vkeep {S : List VReg} (c : List V) (h : ∀ i ∈ c, ∃ d, i.dst = some d ∧ d ∈ S) (t : VState) :

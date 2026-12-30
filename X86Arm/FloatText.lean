@@ -2,7 +2,7 @@ import X86Arm.Translate
 import Kraken.AArch64.Print
 
 /-!
-# The instructions for floating point as text
+# The instructions for floating point and vectors as text
 
 How they are read from x86-64 assembly and printed as AArch64 assembly. Like `Main.lean`, **this is trusted**. A line that
 is not known here goes on to Kraken's parser, which knows none of these instructions, so it ends as an error.
@@ -42,6 +42,17 @@ def gprs : List (String × RegWidth × Reg64) :=
 
 def xmms : List (String × Xmm) := (List.finRange 16).map fun i => (s!"xmm{i.val}", i)
 
+/-- A number of the assembler. -/
+def number (s : String) : Option Int :=
+  let (neg, s) := if s.startsWith "-" then (true, (s.drop 1).toString) else (false, s)
+  let (base, ds) := if s.startsWith "0x" then (16, (s.drop 2).toString.toLower.toList) else (10, s.toList)
+  -- a leading 0 is an octal number for the assembler
+  if ds.isEmpty || (base == 10 && ds.length > 1 && ds.head? == some '0') then none else
+  (ds.foldlM (init := (0 : Nat)) fun (n : Nat) (c : Char) =>
+    if c.isDigit then some (base * n + (c.toNat - '0'.toNat))
+    else if base == 16 && 'a' ≤ c && c ≤ 'f' then some (base * n + (c.toNat - 'a'.toNat + 10)) else none).map
+    fun n => if neg then -(n : Int) else n
+
 def arg (s : String) : Option Arg :=
   let name := (s.drop 1).toString
   if s.startsWith "%" then
@@ -49,7 +60,9 @@ def arg (s : String) : Option Arg :=
     | some x, _ => some (.xmm x)
     | _, some (w, r) => some (.gpr w r)
     | _, _ => none
-  else if s.startsWith "$" then name.toNat?.map .imm
+  else if s.startsWith "$" then do
+    let n ← number name
+    if 0 ≤ n then some (.imm n.toNat) else none
   else if s.isEmpty then none else some (.mem s)
 
 /-- The operands: commas inside of parentheses are part of one. -/
@@ -119,10 +132,60 @@ def intWidth (letter : String) (a : Arg) : Option RegWidth :=
   | "q", .mem _ => some .W64
   | _, _ => none
 
+/-! ### Vectors of integers -/
+
+/-- The sizes by the letters at the ends of names. -/
+def sizes : List (String × ESize) := [("b", .b), ("w", .h), ("d", .s), ("q", .d)]
+
+/-- The operations on vectors of integers with a source and a destination. -/
+def intOperands : List (String × XInt) :=
+  let of (names : String) (op : IBin) (es : List (String × ESize)) : List (String × XInt) :=
+    (names.splitOn " ").flatMap fun n => es.map fun (l, e) => (n ++ l, .bin op e)
+  of "padd" .add sizes ++ of "psub" .sub sizes ++
+  of "padds" .addS (sizes.take 2) ++ of "paddus" .addU (sizes.take 2) ++ of "psubs" .subS (sizes.take 2) ++ of "psubus" .subU (sizes.take 2) ++
+  of "pcmpeq" .eq (sizes.take 3) ++ of "pcmpgt" .gt (sizes.take 3) ++ of "pavg" .avg (sizes.take 2) ++
+  [("pmullw", .bin .mul .h), ("pminub", .bin .minU .b), ("pmaxub", .bin .maxU .b), ("pminsw", .bin .minS .h), ("pmaxsw", .bin .maxS .h),
+   ("pmulhw", .mulHigh true), ("pmulhuw", .mulHigh false), ("pmuludq", .mulEven), ("pmaddwd", .mulAdd), ("psadbw", .sad),
+   ("psllw", .shift .left .h), ("pslld", .shift .left .s), ("psllq", .shift .left .d),
+   ("psrlw", .shift .right .h), ("psrld", .shift .right .s), ("psrlq", .shift .right .d),
+   ("psraw", .shift .sright .h), ("psrad", .shift .sright .s),
+   ("punpcklbw", .unpack false .b), ("punpcklwd", .unpack false .h), ("punpckhbw", .unpack true .b), ("punpckhwd", .unpack true .h),
+   ("packsswb", .pack true .h), ("packssdw", .pack true .s), ("packuswb", .pack false .h),
+   ("cvtdq2ps", .ofInts .s), ("cvtdq2pd", .ofInts .d),
+   ("cvttps2dq", .toInts .s .zero), ("cvtps2dq", .toInts .s .near), ("cvttpd2dq", .toInts .d .zero), ("cvtpd2dq", .toInts .d .near),
+   ("cvtps2pd", .convert .s), ("cvtpd2ps", .convert .d)]
+
+/-- An instruction on vectors of integers, or a conversion of a vector. -/
+def intItem (w : String) (as : List Arg) : Option Item :=
+  match w, as with
+  | "pmovmskb", [.xmm x, .gpr _ r] => fp (.bytes r x)
+  | "pinsrw", [.imm n, a, .xmm d] =>
+    if h : n < 8 then
+      match a with
+      | .gpr .W32 r => fp (.insw ⟨n, h⟩ d (.reg (.low r .W16)))
+      | .mem a => withAddr a fun a => .insw ⟨n, h⟩ d (.mem a)
+      | _ => none
+    else none
+  | "pextrw", [.imm n, .xmm x, .gpr _ r] => if h : n < 8 then fp (.extw ⟨n, h⟩ r x) else none
+  | "pslldq", [.imm n, .xmm d] => if n < 256 then fp (.vshift (.bytes true (.ofNat 8 n)) d) else none
+  | "psrldq", [.imm n, .xmm d] => if n < 256 then fp (.vshift (.bytes false (.ofNat 8 n)) d) else none
+  | w, [.imm n, a, .xmm d] =>
+    let at_ (i : Nat) : Fin 4 := .ofNat 4 (n / 4 ^ i)
+    if n < 256 ∧ (w = "pshuflw" ∨ w = "pshufhw") then
+      withSrc a fun s => .vint (.shufWords (w = "pshufhw") (at_ 0) (at_ 1) (at_ 2) (at_ 3)) d s
+    else none
+  | w, [a, .xmm d] =>
+    match intOperands.lookup w, a with
+    | some (.shift op e), .imm n => if n < 256 then fp (.vshift (.elems op e (.ofNat 8 n)) d) else none
+    | some op, a => withSrc a (.vint op d)
+    | none, _ => none
+  | _, _ => none
+
 /-- An instruction with an `xmm` register, if it is one of these. -/
 def floatItem (l : String) : Option Item := do
   let w := (l.splitOn " ").headD ""
   let as ← (args (l.drop w.length).toString).mapM arg
+  if let some i := intItem w as then return i
   let fromInt := [("cvtsi2ss", Prec.s), ("cvtsi2sd", .d)].find? fun x => w.startsWith x.1
   let toInt := [("cvttss2si", Prec.s, Rnd.zero), ("cvttsd2si", .d, .zero), ("cvtss2si", .s, .near), ("cvtsd2si", .d, .near)].find?
     fun x => w.startsWith x.1
@@ -193,6 +256,13 @@ def VReg.one (p : Prec) (r : VReg) : String := (match p with | .s => "s" | .d =>
 /-- As a vector of numbers. -/
 def VReg.all (p : Prec) (r : VReg) : String := s!"v{r.num}." ++ (match p with | .s => "4s" | .d => "2d")
 def VReg.lane (p : Prec) (r : VReg) (i : Nat) : String := s!"v{r.num}." ++ (match p with | .s => "s" | .d => "d") ++ s!"[{i}]"
+def ESize.letter : ESize → String
+  | .b => "b" | .h => "h" | .s => "s" | .d => "d"
+/-- As a vector of integers. -/
+def VReg.elems (e : ESize) (r : VReg) : String := s!"v{r.num}.{e.count}{e.letter}"
+/-- Its lower half. -/
+def VReg.elemsLow (e : ESize) (r : VReg) : String := s!"v{r.num}.{e.count / 2}{e.letter}"
+def VReg.elem (e : ESize) (r : VReg) (i : Nat) : String := s!"v{r.num}.{e.letter}[{i}]"
 def VReg.bytes (r : VReg) : String := s!"v{r.num}.16b"
 
 def showGpr (w : RegWidth) : XRegOrXzr → String
@@ -201,6 +271,45 @@ def showGpr (w : RegWidth) : XRegOrXzr → String
 
 def Prec.gpr : Prec → RegWidth
   | .s => .W32 | .d => .W64
+
+def ESize.gpr : ESize → RegWidth
+  | .d => .W64 | _ => .W32
+
+def showTwo (d a b : VReg) : VBin → String
+  | .each op e =>
+    let n := match op with
+      | .add => "add" | .sub => "sub" | .addS => "sqadd" | .addU => "uqadd" | .subS => "sqsub" | .subU => "uqsub" | .mul => "mul"
+      | .eq => "cmeq" | .gt => "cmgt" | .minU => "umin" | .maxU => "umax" | .minS => "smin" | .maxS => "smax" | .avg => "urhadd"
+    all n e
+  | .shift signed e => all (if signed then "sshl" else "ushl") e
+  | .zip hi e => all (if hi then "zip2" else "zip1") e
+  | .uzp odd e => all (if odd then "uzp2" else "uzp1") e
+  | .mull signed hi e =>
+    let n := if signed then "smull" else "umull"
+    if hi then s!"{n}2 {d.elems e.twice}, {a.elems e}, {b.elems e}" else s!"{n} {d.elems e.twice}, {a.elemsLow e}, {b.elemsLow e}"
+  | .addp e => all "addp" e
+  | .uabd e => all "uabd" e
+  | .ext k => s!"ext {d.bytes}, {a.bytes}, {b.bytes}, #{k.val}"
+where
+  all (n : String) (e : ESize) : String := s!"{n} {d.elems e}, {a.elems e}, {b.elems e}"
+
+def showOne (d a : VReg) : VUn → String
+  | .shift op e k => s!"{match op with | .left => "shl" | .right => "ushr" | .sright => "sshr"} {d.elems e}, {a.elems e}, #{k}"
+  | .uqshl e k => s!"uqshl {d.elems e}, {a.elems e}, #{k}"
+  | .dup e => s!"dup {d.elems e}, {a.elem e 0}"
+  | .neg e => s!"neg {d.elems e}, {a.elems e}"
+  | .xtn signed hi e =>
+    let n := if signed then "sqxtn" else "sqxtun"
+    if hi then s!"{n}2 {d.elems e.half}, {a.elems e}" else s!"{n} {d.elemsLow e.half}, {a.elems e}"
+  | .uaddlp e => s!"uaddlp {d.elems e.twice}, {a.elems e}"
+  | .ins e i j => s!"mov {d.elem e i}, {a.elem e j}"
+  | .sxtl => s!"sxtl {d.elems .d}, {a.elemsLow .s}"
+  | .scvtf p => s!"scvtf {d.all p}, {a.all p}"
+  | .toInt p r signed =>
+    let n := "fcvt" ++ (match r with | .zero => "z" | .near => "n") ++ (if signed then "s" else "u")
+    s!"{n} {d.all p}, {a.all p}"
+  | .fcvt .s => s!"fcvtl {d.elems .d}, {a.elemsLow .s}"
+  | .fcvt .d => s!"fcvtn {d.elemsLow .s}, {a.elems .d}"
 
 def showV : V → String
   | .ld n d b o => access "ld" n d b o
@@ -229,6 +338,10 @@ def showV : V → String
     let n := "fcvt" ++ (match r with | .zero => "z" | .near => "n") ++ (if signed then "s" else "u")
     s!"{n} {showGpr w (.reg d)}, {a.one p}"
   | .fcvt p d a => s!"fcvt {d.one p.other}, {a.one p}"
+  | .two op d a b => showTwo d a b op
+  | .one op d a => showOne d a op
+  | .insr e d i a => s!"mov {d.elem e i}, {showGpr e.gpr a}"
+  | .umove e d a i => s!"umov {showGpr e.gpr (.reg d)}, {a.elem e i}"
 where
   num (p : Prec) (full : Bool) (r : VReg) : String := if full then r.all p else r.one p
   access (n : String) (m : MSize) (r : VReg) (b : XReg) (o : Off) : String :=

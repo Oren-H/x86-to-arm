@@ -17,14 +17,15 @@ have to prove the program again, and you do not have to trust the translator.
 | The translation, `translate` | works, for the instructions listed below; it refuses everything else |
 | Its proof, `translate_sound` and `translateProgram_returns` | **proved** for every program that it accepts, checked by Lean, with the usual three axioms and no `sorry` |
 | Programs that call the C library, `translateProgram_returns_lib` | **proved under an assumption**: that the ARM library behind its adapters does what the x86-64 library does |
-| `float` and `double`, the SSE2 instructions that gcc uses for them | **proved** as the rest, but on a semantics of these instructions that is **our own**: Kraken has none. It is compared with an x86-64 processor and with qemu for AArch64 (`tests/float_model.py`), not with ARM hardware |
+| `float` and `double`, and vectors of integers: the SSE2 instructions that gcc uses for them | **proved** as the rest, but on a semantics of these instructions that is **our own**: Kraken has none. It is compared with an x86-64 processor and with qemu for AArch64 (`tests/float_model.py`), not with ARM hardware |
 | The adapters to 358 functions of the C library, `runtime/` and `X86Arm/CLibrary.lean` | written by hand and tested, **not proved** |
 | The command line, `x86arm` | works on GNU assembly with AT&T operands, also on what gcc writes with the options below. Reading and printing assembly text is tested, **not proved** |
 | Real ARM hardware | not tried; tested under `qemu-aarch64` |
 
 The largest program it has translated is the checker of [Doppio](https://github.com/leanprover/doppio), 449 files with
 626 thousand directives, in about a minute. The compression library zlib 1.3.1, compiled by gcc with `-O0`, `-O2`, `-O3` or
-`-Os`, runs under qemu with the same results as on x86-64, in its own test programs and in ours (`tests/run_zlib.py`).
+`-Os`, runs under qemu with the same results as on x86-64, in its own test programs and in ours (`tests/run_zlib.py`), also
+where gcc may use vectors.
 
 ## What is proved
 
@@ -38,8 +39,8 @@ The exact statement has one twist, two placements of the x86-64 program in memor
 **What you still have to trust:**
 
 - the semantics of both instruction sets in [Kraken](https://github.com/AeneasVerif/kraken), and Lean's kernel;
-- for the instructions on vector registers: `X86Arm/Float.lean` and `X86Arm/Machine.lean`, our semantics of them on both
-  machines. They take the processor as it is when a program starts: rounding to nearest, denormal numbers kept. The flags
+- for the instructions on vector registers: `X86Arm/Float.lean`, `X86Arm/Elems.lean` and `X86Arm/Machine.lean`, our semantics
+  of them on both machines. They take the processor as it is when a program starts: rounding to nearest, denormal numbers kept. The flags
   that record an inexact result or a division by zero (`fetestexcept`) are not in it;
 - `Main.lean` and `X86Arm/FloatText.lean`, which read and print assembly text, and the assembler and linker after it;
 - `runtime/x86_call.s`, if you call the translated functions through it;
@@ -99,10 +100,10 @@ qemu-aarch64 ./sort pear apple fig        # 1 apple, 2 fig, 3 pear
 Also `-static-pie` and `-no-pie` work. Without any of them the linker refuses a program that uses a variable of the
 library, such as `stdout`. `main` gets a stack of 8 MB.
 
-**Floating point.** Leave out `-mgeneral-regs-only` for a file with `float` or `double`, put `-fno-tree-vectorize` in its
-place, and link with `-lm`. With that option gcc cannot use the registers for them. Without it gcc may also use vectors for
-integers, to copy, fill or add them; copies are translated, most of the others are not. So keep the option for the other files.
-Do not use `-ffast-math`: it makes gcc write approximations (`rsqrtss`), which are refused, as ARM has other ones.
+**Floating point and vectors.** Leave out `-mgeneral-regs-only` for a file with `float` or `double`, and link with `-lm`. With
+that option gcc cannot use the registers for them. Without it gcc also uses vectors, for loops over integers too (`-O2`, more
+with `-O3`); these are translated. So are the intrinsics of `emmintrin.h` that stand for the instructions listed below. Do not
+let gcc use more than SSE2, which is all it uses without an option such as `-mavx2` or `-march=native`. Do not use `-ffast-math`: it makes gcc write approximations (`rsqrtss`), which are refused, as ARM has other ones.
 
 **Calling translated code.** It keeps x86-64's calling convention, on ARM registers: `rax`, `rcx`, `rdx`, `rbx`, `rsp`,
 `rbp`, `rsi`, `rdi`, `r8` to `r15` are `x0` to `x15`, in this order, `xmm0` to `xmm15` are `v0` to `v15`, and the return address lies on the stack at `x4`. So
@@ -136,6 +137,11 @@ ARM code cannot call it directly. `x86_call` does the change, with a stack of it
 - moves of vector registers: `movss`, `movsd`, `movd`, `movq`, `movaps`, `movapd`, `movdqa`, `movups`, `movupd`, `movdqu`,
   `movlps`, `movhps`, `movlpd`, `movhpd`, `movlhps`, `movhlps`, `movmskps`, `movmskpd`; `shufps`, `shufpd`, `pshufd`, `unpck` and
   `punpck` of 32 and 64 bits; `and`, `andn`, `or`, `xor` on them under all their names
+- vectors of integers, the operations of SSE2: `padd`, `psub`, also with saturation (`padds`, `paddus`, `psubs`, `psubus`);
+  `pmullw`, `pmulhw`, `pmulhuw`, `pmuludq`, `pmaddwd`; `pminub`, `pmaxub`, `pminsw`, `pmaxsw`, `pavg`, `psadbw`; `pcmpeq`,
+  `pcmpgt`; `psll`, `psrl`, `psra` by a number or a register, `pslldq`, `psrldq`; `punpck` of 8 and 16 bits, `packsswb`,
+  `packssdw`, `packuswb`; `pshuflw`, `pshufhw`, `pinsrw`, `pextrw`, `pmovmskb`; and the conversions of vectors `cvtdq2ps`,
+  `cvtdq2pd`, `cvtps2dq`, `cvtpd2dq`, `cvttps2dq`, `cvttpd2dq`, `cvtps2pd`, `cvtpd2ps`
 - calls of the C library: the functions listed in [`X86Arm/CLibrary.lean`](X86Arm/CLibrary.lean), among them those for
   strings, memory, files, `printf` and `scanf` with all their relatives, `qsort` and `bsearch`, `strtod`, `sqrt`, `floor`,
   `fmod` and others of `libm` whose results are exact; and the variables
@@ -144,9 +150,9 @@ ARM code cannot call it directly. `x86_call` does the change, with a stack of it
 Many of these only in some widths, or only where certain flags are not used afterwards. `trOp` and `trDir` in
 [`X86Arm/Translate.lean`](X86Arm/Translate.lean) are the exact list.
 
-Not translated: vectors of integers, AVX, the x87 unit (`long double`), changes of the rounding mode, absolute addresses in
+Not translated: vector instructions newer than SSE2 (SSE3 to SSE4, AVX), those of MMX, the x87 unit (`long double`), changes of the rounding mode, absolute addresses in
 instructions (use `%rip`), the parity flag of an integer, rotations through the carry (`rcl`, `rcr`), atomic instructions,
-system calls. Gaps that code from gcc runs into: vectors of integers; the parity flag (`__builtin_parity`); `lock` (atomic variables); and debug information (`-g`). Of the C library: `sin`,
+system calls. Gaps that code from gcc runs into: the parity flag (`__builtin_parity`); `lock` (atomic variables); and debug information (`-g`). Of the C library: `sin`,
 `exp`, `log`, `pow` and their kin, whose last bits glibc computes in another way on ARM, `stat`, `setjmp`, `fcntl`, `ioctl`, wide characters, whose data or numbers differ on ARM, and
 what takes a function other than `qsort` and `bsearch` (`signal`, `atexit`, threads). A program that contains something
 that is not translated is refused as a whole, with the file and the line.
@@ -159,10 +165,10 @@ tools: where files share a name, such as gcc's `.L4`, `x86arm` gives each of the
 ## Tests
 
 ```bash
-python3 tests/run.py      # 45 seconds
+python3 tests/run.py      # a minute
 ```
 
-calls about 600 functions, compiled and hand-written, on x86-64 and translated under qemu, and compares their 900 thousand
+calls about 1100 functions, compiled and hand-written, on x86-64 and translated under qemu, and compares their 1.1 million
 answers. It does the same with the output of four whole programs that use the C library, and links a call of every
 function in the list. It also checks that the programs in `tests/refused/` are refused. The x86-64 machine needs BMI1 and BMI2, for `tzcnt` and `rorx`.
 
@@ -170,9 +176,9 @@ function in the list. It also checks that the programs in `tests/refused/` are r
 python3 tests/float_model.py      # 20 seconds
 ```
 
-compares our semantics of the instructions for floating point, on which their proof stands, with an x86-64 processor and
-with qemu for AArch64: 245 instructions with 400 inputs each, most of them at the edges, such as NaNs, the smallest
-numbers and halfway cases. On an ARM machine, `RUN_ARM=` runs the AArch64 part on the processor itself.
+compares our semantics of the instructions on vector registers, on which their proof stands, with an x86-64 processor and
+with qemu for AArch64: 343 instructions of x86-64 and 408 of AArch64 with 400 inputs each, most of them at the edges, such as
+NaNs, the smallest numbers and halfway cases. On an ARM machine, `RUN_ARM=` runs the AArch64 part on the processor itself.
 
 ```bash
 python3 tests/run_zlib.py      # two minutes
@@ -181,7 +187,8 @@ python3 tests/run_zlib.py      # two minutes
 downloads the release 1.3.1 of [zlib](https://zlib.net), checks its SHA-256, and runs it before and after translation:
 zlib's three test programs, all levels, strategies and formats on 11 files of different kinds, thousands of damaged files,
 32 million bytes in one stream, and every function of its interface. What the translation compresses is also unpacked with
-Python's zlib. `--source zlib-1.3.1.tar.gz` takes an archive instead of the download, and `--levels O2` only one level.
+Python's zlib. `--source zlib-1.3.1.tar.gz` takes an archive instead of the download, `--levels O2` only one level,
+and `--vectors` lets gcc use the vector registers.
 
 ## What is where
 
@@ -189,7 +196,7 @@ Python's zlib. `--source zlib-1.3.1.tar.gz` takes an archive instead of the down
 |---|---|
 | `X86Arm/Translate.lean` | the translator |
 | `X86Arm/Program.lean`, `X86Arm/WholeProgram.lean` | the main theorems; the other files in `X86Arm/` lead up to them |
-| `X86Arm/Float.lean`, `X86Arm/Machine.lean` | our semantics of the instructions for floating point; the other files `Float...`, `Vec` and `Quiet` are the proof about them |
+| `X86Arm/Float.lean`, `X86Arm/Elems.lean`, `X86Arm/Machine.lean` | our semantics of the instructions for floating point and on vectors of integers; the other files `Float...`, `ElemSound`, `IntOps`, `Vec` and `Quiet` are the proof about them |
 | `Main.lean`, `X86Arm/FloatText.lean`, `x86arm` | the command line |
 | `X86Arm/Library.lean` | the theorem about programs that call a library |
 | `X86Arm/CLibrary.lean`, `runtime/x86_library.s`, `runtime/x86_library.c` | the functions of the C library, and the way to them |
