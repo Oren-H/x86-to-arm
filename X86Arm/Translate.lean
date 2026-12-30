@@ -1,5 +1,4 @@
-import X86Arm.Micro
-import Kraken.X64.Semantics
+import X86Arm.Machine
 
 /-!
 # The translator
@@ -18,7 +17,6 @@ namespace X86Arm
 open Kraken.AArch64 (XReg XRegOrXzr RegWidth MemWidth)
 open Kraken.X64 (Reg64 Reg Width AddrExpr RegOrMem Operand ShiftCountExpr)
 
-abbrev XDir := Kraken.X64.Directive
 abbrev XOp := Kraken.X64.Operation
 
 /-! ## Registers -/
@@ -47,13 +45,18 @@ structure Live where
   zf : Bool := false
   sf : Bool := false
   of : Bool := false
+  /-- The parity flag. After a comparison of floating-point numbers it says that one of them is a NaN; the parity of an
+  integer result is not translated. -/
+  pf : Bool := false
   deriving DecidableEq, Repr, Inhabited
 
 def Live.none : Live := {}
-def Live.sub (a b : Live) : Bool := (!a.cf || b.cf) && (!a.zf || b.zf) && (!a.sf || b.sf) && (!a.of || b.of)
-def Live.union (a b : Live) : Live := ⟨a.cf || b.cf, a.zf || b.zf, a.sf || b.sf, a.of || b.of⟩
+def Live.sub (a b : Live) : Bool := (!a.cf || b.cf) && (!a.zf || b.zf) && (!a.sf || b.sf) && (!a.of || b.of) &&
+  (!a.pf || b.pf)
+def Live.union (a b : Live) : Live := ⟨a.cf || b.cf, a.zf || b.zf, a.sf || b.sf, a.of || b.of, a.pf || b.pf⟩
 
-/-- The flags a condition reads, and the AArch64 condition with the same value. The parity flag has none. -/
+/-- The flags a condition reads, and the AArch64 condition with the same value. `V` is also
+where the parity flag is, if that one is live: then `of` is not. -/
 def cond : Kraken.X64.CondCode → Option (Live × Kraken.AArch64.CondCode)
   | .o => some ({ of := true }, .VS) | .no => some ({ of := true }, .VC)
   | .c => some ({ cf := true }, .CC) | .nc => some ({ cf := true }, .CS)
@@ -63,7 +66,7 @@ def cond : Kraken.X64.CondCode → Option (Live × Kraken.AArch64.CondCode)
   | .l => some ({ sf := true, of := true }, .LT) | .ge => some ({ sf := true, of := true }, .GE)
   | .le => some ({ sf := true, of := true, zf := true }, .LE)
   | .g => some ({ sf := true, of := true, zf := true }, .GT)
-  | .p | .np => none
+  | .p => some ({ pf := true }, .VS) | .np => some ({ pf := true }, .VC)
 
 /-! ## Constants and addresses -/
 
@@ -667,6 +670,144 @@ where
   /-- No flag changes: what is live after is live before. -/
   keep (c : Option (List M)) : Option (List M) := if live.sub f then c else none
 
+/-! ## Floating point
+
+`xmm0` to `xmm15` are `v0` to `v15`, and `v16` to `v31` are scratch. No code here writes a flag but that of a comparison. -/
+
+/-- Scratch: the source operand. -/
+abbrev VS : VReg := .t 0
+abbrev V1 : VReg := .t 1
+abbrev V2 : VReg := .t 2
+abbrev V3 : VReg := .t 3
+
+/-- The offset `d` as a field of a load or a store of `n` bytes, if it has one. -/
+def vecOffset (n : MSize) (d : BitVec 64) : Option Off :=
+  let i := d.toNat / n.bytes
+  if i < 4096 ∧ i * n.bytes = d.toNat then some (.scaled (BitVec.ofNat 12 i))
+  else if -256 ≤ d.toInt ∧ d.toInt < 256 then some (.unscaled (d.setWidth 9))
+  else none
+
+/-- An address for a load or a store of `n` bytes. -/
+def vecAddr (lab : String → Bool) (n : MSize) (a : AddrExpr) : Option (List M × XReg × Off) :=
+  match addrBase lab TA a with
+  | some (c, b, d) =>
+    match vecOffset n d with
+    | some o => some (c, b, o)
+    | none => some (c ++ addConst TA b d, TA, .scaled 0)
+  | none => none
+
+/-- A source operand: the code and the register. A processor of x86-64 may ask for an aligned address, AArch64 does not. -/
+def vecSrc (lab : String → Bool) (n : MSize) : VSrc → Option (List I × VReg)
+  | .reg x => some ([], .x x)
+  | .mem a =>
+    match vecAddr lab n a with
+    | some (c, b, o) => some (c.map I.m ++ [.v (.ld n VS b o)], VS)
+    | none => none
+
+/-- The last bit of a number, which is its sign. -/
+def top : (p : Prec) → Fin p.bits
+  | .s => 31 | .d => 63
+
+/-- The result `r` of an operation on all numbers or on the lowest goes to `d`. -/
+def vecBack (p : Prec) (full : Bool) (d r : VReg) : List V :=
+  if full then [.mov d r] else [.ins p d ⟨0, by cases p <;> decide⟩ r ⟨0, by cases p <;> decide⟩]
+
+/-- The sign of `r` where it is a NaN and `a` is none: there x86-64 has the NaN with a sign, and AArch64 without. -/
+def nanSign (p : Prec) (d r a : VReg) : List V :=
+  [.cm .eq p V1 a a, .cm .eq p V3 r r, .logic .bic V1 V1 V3, .shl p V1 V1 (top p), .logic .orr d r V1]
+
+/-- `V2 := a op b`. The instruction of AArch64 sees `a` twice where that is a NaN: of two NaNs it would take the one that
+signals, and x86-64 takes the first. -/
+def arithCode (op : FBin) (p : Prec) (full : Bool) (a b : VReg) : List V :=
+  [.cm .eq p V1 a a, .bsl V1 b a, .bin op p full V2 a V1] ++ nanSign p V2 V2 V1
+
+/-- `V1 := ` ones where the comparison of `a` with `b` is true. -/
+def predCode (p : Prec) (a b : VReg) : Pred → List V
+  | .eq => [.cm .eq p V1 a b] | .lt => [.cm .gt p V1 b a] | .le => [.cm .ge p V1 b a]
+  | .neq => [.cm .eq p V1 a b, .not V1 V1] | .nlt => [.cm .gt p V1 b a, .not V1 V1]
+  | .nle => [.cm .ge p V1 b a, .not V1 V1]
+  | .ord => [.cm .eq p V1 a a, .cm .eq p V2 b b, .logic .and V1 V1 V2]
+  | .unord => [.cm .eq p V1 a a, .cm .eq p V2 b b, .logic .and V1 V1 V2, .not V1 V1]
+
+/-- `d` with the 32 bits at `i` from where `s` says; `x` and `y` are the two operands. -/
+def selWord (d x y : VReg) (i : Fin 4) : Option (Fin 8) → List V
+  | none => [.fmov .s V3 .XZR, .ins .s d i V3 0]
+  | some j => if h : j.val < 4 then [.ins .s d i x ⟨j.val, h⟩] else [.ins .s d i y ⟨j.val - 4, show j.val - 4 < 4 by omega⟩]
+
+/-- `d` with 64 bits at `i`: with one instruction if they lie together. -/
+def selPair (d x y : VReg) (i : Fin 2) (a b : Option (Fin 8)) : List V :=
+  if a = some 0 ∧ b = some 1 then [.ins .d d i x 0] else if a = some 2 ∧ b = some 3 then [.ins .d d i x 1]
+  else if a = some 4 ∧ b = some 5 then [.ins .d d i y 0] else if a = some 6 ∧ b = some 7 then [.ins .d d i y 1]
+  else if a = none ∧ b = none then [.fmov .d V3 .XZR, .ins .d d i V3 0]
+  else selWord d x y ⟨2 * i.val, by omega⟩ a ++ selWord d x y ⟨2 * i.val + 1, by omega⟩ b
+
+/-- `d := ` the selection `f` of `d` and `y`. -/
+def selCode (f : Sel) (d y : VReg) : List V :=
+  if f = .src then [.mov d y]
+  else if f = ⟨some 4, some 5, some 2, some 3⟩ then [.ins .d d 0 y 0]
+  else if f = ⟨some 0, some 1, some 4, some 5⟩ then [.ins .d d 1 y 0]
+  else if f = ⟨some 4, some 1, some 2, some 3⟩ then [.ins .s d 0 y 0]
+  else selPair V1 d y 0 f.a f.b ++ selPair V1 d y 1 f.c f.d ++ [.mov d V1]
+
+/-- `d := ` the number `y` as an integer of the width `w`. AArch64 has 0 for a NaN and the nearest integer for a number
+that does not fit; x86-64 has the smallest integer for all of them. As an unsigned integer, the number has the upper bit
+just if it is too large: adding that bit to the largest signed integer gives the smallest one. For a NaN it is added. -/
+def toIntCode (p : Prec) (r : Rnd) (w : RegWidth) (d : XReg) (y : VReg) : List I :=
+  let k : Fin w.bits := ⟨w.bits - 1, by cases w <;> decide⟩
+  [.v (.cm .eq p V1 y y), .v (.not V1 V1), .v (.umov p T2 V1 ⟨0, by cases p <;> decide⟩), .v (.toInt p r true w TS y),
+    .v (.toInt p r false w T1 y), .m (.lsri w T1 (.reg T1) k), .m (.lsli w T2 (.reg T2) k),
+    .m (.alu .add w TS (.reg TS) (.reg T1)), .m (.alu .add w d (.reg TS) (.reg T2))]
+
+/-- **One instruction for floating point.** -/
+def trFp (lab : String → Bool) (f live : Live) (i : XFp) : Option (List I) :=
+  match i with
+  | .sel g n _ d (.mem a) =>
+    -- a plain load goes into the register itself
+    if g = .src then keep ((vecAddr lab n a).map fun (c, b, o) => c.map I.m ++ [.v (.ld n (.x d) b o)])
+    else keep ((vecSrc lab n (.mem a)).map fun (c, y) => c ++ (selCode g (.x d) y).map I.v)
+  | .sel g _ _ d (.reg x) => keep (some ((selCode g (.x d) (.x x)).map I.v))
+  | .store n _ hi a x =>
+    if hi ∧ n = .b16 then none else
+    keep ((vecAddr lab n a).map fun (c, b, o) =>
+      c.map I.m ++ (if hi then [.v (.ins .d V1 0 (.x x) 1), .v (.st n V1 b o)] else [.v (.st n (.x x) b o)]))
+  | .logic op d o =>
+    keep ((vecSrc lab .b16 o).map fun (c, y) =>
+      c ++ [.v (if op = .bic then .logic .bic (.x d) y (.x d) else .logic op (.x d) (.x d) y)])
+  | .bin op p full d o =>
+    keep ((vecSrc lab (opSize p full) o).map fun (c, y) => c ++ (match op with
+      | .arith op => arithCode op p full (.x d) y ++ vecBack p full (.x d) V2
+      | .min => [V.cm .gt p V1 y (.x d), .bsl V1 (.x d) y] ++ vecBack p full (.x d) V1
+      | .max => [V.cm .gt p V1 (.x d) y, .bsl V1 (.x d) y] ++ vecBack p full (.x d) V1
+      | .cmp q => predCode p (.x d) y q ++ vecBack p full (.x d) V1).map I.v)
+  | .sqrt p full d o =>
+    keep ((vecSrc lab (opSize p full) o).map fun (c, y) =>
+      c ++ (.sqrt p full V2 y :: nanSign p V2 V2 y ++ vecBack p full (.x d) V2).map I.v)
+  | .comi p a o =>
+    if live.sf || live.of then none else
+    (vecSrc lab (opSize p false) o).map fun (c, y) => c ++ [.v (.cmp p (.x a) y), .v (.ccmp p (.x a) y)]
+  | .convert p d o =>
+    keep ((vecSrc lab (opSize p false) o).map fun (c, y) => c ++ (.fcvt p V1 y :: vecBack p.other false (.x d) V1).map I.v)
+  | .ofInt (w := w) p d o =>
+    if !isWide w then none else
+    keep ((fetch lab TS o).map fun l =>
+      l.code.map I.m ++ (.scvtf p (rw w) V1 (.reg l.reg) :: vecBack p false (.x d) V1).map I.v)
+  | .toInt p r w d o =>
+    keep ((vecSrc lab (opSize p false) o).map fun (c, y) => c ++ toIntCode p r w (gpr d) y)
+  | .ofGpr w d x => keep (some [.v (.fmov (match w with | .W32 => .s | .W64 => .d) (.x d) (.reg (gpr x)))])
+  | .toGpr w d x =>
+    keep (some [.v (match w with | .W32 => .umov .s (gpr d) (.x x) 0 | .W64 => .umov .d (gpr d) (.x x) 0)])
+  | .signs .d d x =>
+    keep (some [.v (.umov .d TS (.x x) 0), .v (.umov .d T1 (.x x) 1), .m (.lsri .W64 TS (.reg TS) 63),
+      .m (.lsri .W64 T1 (.reg T1) 63), .m (.addlsl (gpr d) (.reg TS) (.reg T1) 1)])
+  | .signs .s d x =>
+    keep (some [.v (.umov .s TS (.x x) 0), .v (.umov .s T1 (.x x) 1), .v (.umov .s T2 (.x x) 2), .v (.umov .s TD (.x x) 3),
+      .m (.lsri .W64 TS (.reg TS) 31), .m (.lsri .W64 T1 (.reg T1) 31), .m (.lsri .W64 T2 (.reg T2) 31),
+      .m (.lsri .W64 TD (.reg TD) 31), .m (.addlsl TS (.reg TS) (.reg T1) 1), .m (.addlsl TS (.reg TS) (.reg T2) 2),
+      .m (.addlsl (gpr d) (.reg TS) (.reg TD) 3)])
+where
+  /-- No flag changes: what is live after is live before. -/
+  keep (c : Option (List I)) : Option (List I) := if live.sub f then c else none
+
 /-! ## Directives -/
 
 /-- The live flags at each label. -/
@@ -689,19 +830,19 @@ def wordOk (n : Nat) : Kraken.X64.ConstExpr → Bool
   | .sub .. => n == 4 || n == 8
   | _ => n == 8
 
-def ins (o : Kraken.AArch64.Operation .W64) : ADir := .instr ⟨.W64, o⟩
+def ins (o : Kraken.AArch64.Operation .W64) : ADir := .instr (.base ⟨.W64, o⟩)
 
 /-- A jump to the address in a register or in memory. As after a `ret`, no flag is kept. -/
 def jumpInd (lab : String → Bool) (o : RegOrMem .W64) : Option (List ADir) :=
-  (fetch lab TS o).map fun l => l.code.map (fun m => .instr m.arm) ++ [ins (.BR (xr _ l.reg))]
+  (fetch lab TS o).map fun l => l.code.map (fun m => .instr (.base m.arm)) ++ [ins (.BR (xr _ l.reg))]
 
 /-- A call of it. The target is read before `rsp` changes, so it may not be in `rsp` itself. -/
 def callInd (lab : String → Bool) (live : Live) (o : RegOrMem .W64) : Option (List ADir) :=
   match fetch lab TS o with
   | some l =>
     if l.reg ≠ gpr .rsp ∧ live = .none then
-      some (l.code.map (fun m => .instr m.arm) ++
-        [ins (.ADR (xr _ .X30) (.int64 12)), .instr (M.push (.reg .X30) (gpr .rsp)).arm, ins (.BLR (xr _ l.reg))])
+      some (l.code.map (fun m => .instr (.base m.arm)) ++
+        [ins (.ADR (xr _ .X30) (.int64 12)), .instr (.base (M.push (.reg .X30) (gpr .rsp)).arm), ins (.BLR (xr _ l.reg))])
     else none
   | none => none
 
@@ -709,8 +850,23 @@ def callInd (lab : String → Bool) (live : Live) (o : RegOrMem .W64) : Option (
 is 0, and back to the start of `c`. -/
 def repeated (c : List M) : List ADir :=
   ins (.CBZ (xr _ (gpr .rcx)) (.int64 (.ofNat (4 * (c.length + 3))))) ::
-    ((c ++ [M.subi (gpr .rcx) (gpr .rcx) 1 false]).map (fun m => .instr m.arm) ++
+    ((c ++ [M.subi (gpr .rcx) (gpr .rcx) 1 false]).map (fun m => .instr (.base m.arm)) ++
       [ins (.CBNZ (xr _ (gpr .rcx)) (.int64 (-.ofNat (4 * (c.length + 1)))))])
+
+/-- The operations after which every flag of x86-64 is what it was, for `pfOk`. -/
+def keepsStatus {w : Width} : XOp w → Bool
+  | .mov .. | .movsx .. | .movzx .. | .push .. | .pop .. | .setcc .. | .cmovcc .. | .lea .. | .not .. | .xchg .. |
+    .bswap .. | .rorx .. | .cld | .nop | .prefetch .. => true
+  | _ => false
+
+/-- No flag of AArch64 is written. -/
+def M.keepsFlags : M → Bool
+  | .adds .. | .subs .. | .subsi .. | .ands .. | .adcs .. | .sbcs .. => false
+  | _ => true
+
+/-- The parity flag is live after an operation on integers only if it was before, and nobody touched it. -/
+def pfOk {w : Width} (f live : Live) (op : XOp w) (c : List M) : Bool :=
+  !live.pf || f.pf && keepsStatus op && c.all M.keepsFlags
 
 /-- One directive. `f` holds the flags that are live before it, `live` those that are live after it. -/
 def trDir (L : LabelLive) (f live : Live) (d : XDir) : Option (List ADir) :=
@@ -719,7 +875,7 @@ def trDir (L : LabelLive) (f live : Live) (d : XDir) : Option (List ADir) :=
   | .byteArray b => if f = .none ∧ live = .none then some [.byteArray b] else none
   | .word n e => if f = .none ∧ live = .none ∧ wordOk n e then (trConst L e).map fun e => [.word n e] else none
   | .align a none => if (a == 0) = false ∧ f = .none ∧ live = .none then some [.align a none] else none
-  | .instr (.regular .W64 w op) =>
+  | .instr (.base (.regular .W64 w op)) =>
     match op with
     | .jcc cc l =>
       match cond cc, L l with
@@ -734,18 +890,20 @@ def trDir (L : LabelLive) (f live : Live) (d : XDir) : Option (List ADir) :=
       match L l with
       | some t =>
         if t.sub f ∧ live = .none then
-          some [ins (.ADR (xr _ .X30) (.int64 12)), .instr (M.push (.reg .X30) (gpr .rsp)).arm, ins (.BL (.label l))]
+          some [ins (.ADR (xr _ .X30) (.int64 12)), .instr (.base (M.push (.reg .X30) (gpr .rsp)).arm), ins (.BL (.label l))]
         else none
       | none => none
     | .jmp (.reg r) => jumpInd (fun l => L l = some .none) (.reg r)
     | .jmp (.mem a) => jumpInd (fun l => L l = some .none) (.mem a)
     | .call (.reg r) => callInd (fun l => L l = some .none) live (.reg r)
     | .call (.mem a) => callInd (fun l => L l = some .none) live (.mem a)
-    | .movs true => if live.sub f then some (repeated (movsCode w)) else none
-    | .stos true => if live.sub f then some (repeated (stosCode w)) else none
-    | .ret => some [.instr (M.pop .X30 (gpr .rsp)).arm, ins (.RET (xr _ .X30))]
+    | .movs true => if live.sub f && !live.pf then some (repeated (movsCode w)) else none
+    | .stos true => if live.sub f && !live.pf then some (repeated (stosCode w)) else none
+    | .ret => some [.instr (.base (M.pop .X30 (gpr .rsp)).arm), ins (.RET (xr _ .X30))]
     | op => (trOp (fun l => L l = some .none) f live op).bind fun c =>
-      if c.isEmpty then none else some (c.map fun m => .instr m.arm)
+      if c.isEmpty || !pfOk f live op c then none else some (c.map fun m => .instr (.base m.arm))
+  | .instr (.fp i) => (trFp (fun l => L l = some .none) f live i).bind fun c =>
+    if c.isEmpty then none else some (c.map fun m => .instr m.ins)
   | _ => none
 
 /-- The live flags at the start of an annotated program; none at its end. -/
@@ -762,7 +920,7 @@ def trBlocks (L : LabelLive) : List (Live × XDir) → Option (List (List ADir))
     | _, _ => none
 
 /-- **The translator**: the AArch64 program of an annotated x86-64 program. -/
-def translate (L : LabelLive) (p : List (Live × XDir)) : Option Kraken.AArch64.Program :=
+def translate (L : LabelLive) (p : List (Live × XDir)) : Option AProg :=
   if headLive p = .none then (trBlocks L p).map List.flatten else none
 
 end X86Arm

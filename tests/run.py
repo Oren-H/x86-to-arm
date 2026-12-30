@@ -57,14 +57,14 @@ def program(name, level, d):
         r = subprocess.run([*command, *args], input=text, capture_output=True, text=True, timeout=60, cwd=tempfile.mkdtemp(dir=d),
                            env={**os.environ, "X86ARM_TEST": "yes", "QEMU_LD_PREFIX": "/usr/aarch64-linux-gnu"})
         return r.stdout, r.stderr, r.returncode
-    subprocess.run([CC_X86, "-o", base + "_x86", s, "-z", "noexecstack"], check=True)
+    subprocess.run([CC_X86, "-o", base + "_x86", s, "-z", "noexecstack", "-lm"], check=True)
     r = x86arm([s], base + "_arm.s")
     if r.returncode:
         return ["not translated: " + r.stderr]
     want = run([*RUN_X86, base + "_x86"])
     wrong = [] if want[0] else ["prints nothing on x86-64"]
     for link in "-static", "-no-pie":
-        subprocess.run([CC_ARM, "-O1", link, "-o", base + link, base + "_arm.s", *runtime], check=True)
+        subprocess.run([CC_ARM, "-O1", link, "-o", base + link, base + "_arm.s", *runtime, "-lm"], check=True)
         got = run([*RUN_ARM, base + link])
         if got != want:
             lines = [(x, y) for x, y in zip((want[0] + want[1]).splitlines(), (got[0] + got[1]).splitlines()) if x != y]
@@ -77,6 +77,7 @@ def whole_library(d):
     text = (here.parent / "X86Arm/CLibrary.lean").read_text()
     names = re.search(r'def direct .*?"(.*?)"', text, re.S)[1].split()
     names += re.findall(r'\("(\w+)", "x86_\w+"\)', text)
+    names += re.findall(r'\("(\w+)", \d, (?:true|false)\)', text)
     for n, _ in re.findall(r'\("(\w+)", (\d)\)', text):
         p = re.match("__isoc99_|__isoc23_|__|", n)[0]
         names += [n, p + "v" + n[len(p):]]
@@ -84,7 +85,7 @@ def whole_library(d):
                                           "    ret\n.data\n" + "".join(f"    .quad {n}\n" for n in names))
     r = x86arm([d + "/all.s"], d + "/all_arm.s")
     if not r.returncode:
-        r = subprocess.run([CC_ARM, "-static", "-o", d + "/all", d + "/all_arm.s", *runtime], capture_output=True, text=True)
+        r = subprocess.run([CC_ARM, "-static", "-o", d + "/all", d + "/all_arm.s", *runtime, "-lm"], capture_output=True, text=True)
     return len(names), r.returncode, r.stderr
 
 

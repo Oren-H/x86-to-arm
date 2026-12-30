@@ -29,7 +29,7 @@ def keeps {w} (live : Live) : XOp w → Live
   | _ => live
 
 def liveIn (L : LabelLive) (live : Live) : XDir → Live
-  | .instr (.regular _ _ op) =>
+  | .instr (.base (.regular _ _ op)) =>
     let t (l : String) := (L l).getD .none
     match op with
     | .jcc _ l => (uses op).union (live.union (t l))
@@ -38,6 +38,9 @@ def liveIn (L : LabelLive) (live : Live) : XDir → Live
     -- an address from a register or from memory: no flag is kept, neither there nor in the next directive
     | .jmp _ | .call _ => .none
     | op => (uses op).union (keeps live op)
+  -- a comparison writes all flags, and no other instruction for floating point writes one
+  | .instr (.fp (.comi ..)) => .none
+  | .instr (.fp _) => live
   | .label _ => live
   | _ => .none
 

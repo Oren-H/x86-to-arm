@@ -30,7 +30,7 @@ set_option maxHeartbeats 1000000 in
 /-- **The translation of one operation is right**: from related states, if the x86-64 operation runs, then its AArch64
 instructions run without a fault, and their end is related to a state from which x86-64 goes on. -/
 theorem trOp_sim {w : Width} (op : XOp w) {f live : Live} {c} (h : trOp lab f live op = some c) {s : XData} {a : AState}
-    (hr : Rel f s a) (hx : XRuns A lab Rd Wr op s) : Sim A lab Rd Wr live op c s a := by
+    (hr : Rel f s a) (hp : PfRel f s.status a.fl) (hx : XRuns A lab Rd Wr op s) : Sim A lab Rd Wr live op c s a := by
   unfold trOp at h
   split at h
   · obtain ⟨hl, h⟩ := keep_some h; exact movReg_sim hl h hr hx
@@ -106,10 +106,10 @@ theorem trOp_sim {w : Width} (op : XOp w) {f live : Live} {c} (h : trOp lab f li
       split at h
       · simp only [Option.map_eq_some_iff] at h
         obtain ⟨e, h3, rfl⟩ := h
-        exact setcc_sim h1 h3 h2.1 h2.2 hr
+        exact setcc_sim h1 h3 h2.1 h2.2 hr hp
       · simp only [Option.map_eq_some_iff] at h
         obtain ⟨⟨e, b, o⟩, h3, rfl⟩ := h
-        exact setccMem_sim h1 h3 h2.1 h2.2 hr hx
+        exact setccMem_sim h1 h3 h2.1 h2.2 hr hp hx
       · cases h
     · cases h
   · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
@@ -119,7 +119,7 @@ theorem trOp_sim {w : Width} (op : XOp w) {f live : Live} {c} (h : trOp lab f li
       simp only [Bool.and_eq_true] at h2
       simp only [Option.bind_eq_some_iff] at h
       obtain ⟨l, h3, h⟩ := h
-      cases h; exact cmovcc_sim h1 h2.1.1 h2.1.2 h2.2 h3 hr hx
+      cases h; exact cmovcc_sim h1 h2.1.1 h2.1.2 h2.2 h3 hr hp hx
     · cases h
   · obtain ⟨hl, h⟩ := keep_some h
     cases h; exact nop_sim hl hr fun hL Rd Wr Ex post p next jmp h => h

@@ -431,7 +431,7 @@ def cqto : List ((w : Width) × XOp w) :=
     ⟨.W64, .movsx (w' := .W32) (.reg (.low .rdx .W64)) (.reg (.low .rdx .W32))⟩]
 
 /-- They as directives. -/
-def opDirs (ops : List ((w : Width) × XOp w)) : List XDir := ops.map fun o => .instr (.regular .W64 o.1 o.2)
+def opDirs (ops : List ((w : Width) × XOp w)) : List XDir := ops.map fun o => .instr (.base (.regular .W64 o.1 o.2))
 
 /-- One operation after the other, each at a place of its own. A jump would count as a fault. -/
 def runOps [Labels] (p : Nat → Std.Rco Int64) : List ((w : Width) × XOp w) → XData → (XData → Effects) → Effects

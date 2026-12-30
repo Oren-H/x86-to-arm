@@ -147,7 +147,15 @@ theorem trDir_shape {L : LabelLive} {f live d b} (h : trDir L f live d = some b)
       · cases h
       · rename_i hc
         cases h
-        exact .instr (by simpa using hc) (by simp)
+        simp only [Bool.or_eq_true, not_or] at hc
+        exact .instr (by simpa using hc.1) (by simp)
+  · simp only [Option.bind_eq_some_iff] at h
+    obtain ⟨c, _, h⟩ := h
+    split at h
+    · cases h
+    · rename_i hc
+      cases h
+      exact .instr (by simpa using hc) (by simp)
   · cases h
 
 /-! ## The placements -/
@@ -165,26 +173,26 @@ theorem prog_get {k : Nat} {d} (h : (prog p)[k]? = some d) : ∃ f, p[k]? = some
 
 variable (p bs) in
 /-- How far from the start the block of the `k`-th directive is. -/
-def off [Layout (Instr := AInstr) (Const := Kraken.AArch64.ConstExpr) bs.flatten] (k : Nat) : Nat :=
-  (Program.toExecutable (Instr := AInstr) (Const := Kraken.AArch64.ConstExpr) bs.flatten).sizeBefore (idx bs k)
+def off [Layout (Instr := AIns) (Const := Kraken.AArch64.ConstExpr) bs.flatten] (k : Nat) : Nat :=
+  (Program.toExecutable (Instr := AIns) (Const := Kraken.AArch64.ConstExpr) bs.flatten).sizeBefore (idx bs k)
 
 /-- `c` where a flag is live. -/
 def shift (c : Nat) (f : Live) : Nat := if f = .none then 0 else c
 
 variable (p bs) in
 /-- How far from the start the `k`-th directive is in the x86-64 placement. -/
-def pos [Layout (Instr := AInstr) (Const := Kraken.AArch64.ConstExpr) bs.flatten] (c k : Nat) : Nat :=
+def pos [Layout (Instr := AIns) (Const := Kraken.AArch64.ConstExpr) bs.flatten] (c k : Nat) : Nat :=
   off bs k + shift c (liveAt p k)
 
 variable (p bs) in
 @[instance_reducible]
-def place [l : Layout (Instr := AInstr) (Const := Kraken.AArch64.ConstExpr) bs.flatten] (c : Nat) : Layout (prog p) where
+def place [l : Layout (Instr := AIns) (Const := Kraken.AArch64.ConstExpr) bs.flatten] (c : Nat) : Layout (prog p) where
   start := l.start
   instrSize k := max 1 (pos p bs c (k + 1) - pos p bs c k)
   instrSize_pos _ := by omega
   alignSize k := pos p bs c (k + 1) - pos p bs c k
 
-variable [l : WellFormedLayout (Instr := AInstr) (Const := Kraken.AArch64.ConstExpr) bs.flatten]
+variable [l : WellFormedLayout (Instr := AIns) (Const := Kraken.AArch64.ConstExpr) bs.flatten]
 
 /-- The size of a block. -/
 theorem off_succ (h4 : Four bs.flatten) (h : trBlocks L p = some bs) {k : Nat} {f d} (hk : p[k]? = some (f, d)) :
@@ -204,8 +212,8 @@ theorem off_succ (h4 : Four bs.flatten) (h : trBlocks L p = some bs) {k : Nat} {
   | instr h0 hi =>
     refine .inl ⟨_, b.length, rfl, List.length_pos_iff.mpr h0, ?_⟩
     rw [off, off, idx_succ hb]
-    have key : ∀ n, n ≤ b.length → (Program.toExecutable (Instr := AInstr) (Const := Kraken.AArch64.ConstExpr)
-        bs.flatten).sizeBefore (idx bs k + n) = (Program.toExecutable (Instr := AInstr)
+    have key : ∀ n, n ≤ b.length → (Program.toExecutable (Instr := AIns) (Const := Kraken.AArch64.ConstExpr)
+        bs.flatten).sizeBefore (idx bs k + n) = (Program.toExecutable (Instr := AIns)
         (Const := Kraken.AArch64.ConstExpr) bs.flatten).sizeBefore (idx bs k) + 4 * n := by
       intro n hn
       induction n with
@@ -214,7 +222,7 @@ theorem off_succ (h4 : Four bs.flatten) (h : trBlocks L p = some bs) {k : Nat} {
         obtain ⟨x, hx⟩ : ∃ x, b[n]? = some x := ⟨_, List.getElem?_eq_getElem hn⟩
         obtain ⟨y, rfl⟩ := hi x (List.mem_of_getElem? hx)
         have hq := flatten_get hb hx
-        have := size_eq (Instr := AInstr) (Const := Kraken.AArch64.ConstExpr) bs.flatten hq
+        have := size_eq (Instr := AIns) (Const := Kraken.AArch64.ConstExpr) bs.flatten hq
         rw [← Nat.add_assoc, this, ih (by omega)]
         have : l.size (idx bs k + n) = 4 := by
           unfold Layout.size
@@ -285,7 +293,7 @@ theorem idx_end : idx bs bs.length = bs.flatten.length := by simp [idx, List.len
 
 omit l in
 theorem labels_eq (h : trBlocks L p = some bs) :
-    Program.labels (Instr := AInstr) (Const := Kraken.AArch64.ConstExpr) bs.flatten = Program.labels (prog p) := by
+    Program.labels (Instr := AIns) (Const := Kraken.AArch64.ConstExpr) bs.flatten = Program.labels (prog p) := by
   induction p generalizing bs with
   | nil => cases h; rfl
   | cons x p ih =>
@@ -318,7 +326,7 @@ def placeWf (h4 : Four bs.flatten) (h : trBlocks L p = some bs) (h0 : headLive p
         simp [Layout.apply]
       have h2 : (prog p).toExecutable.sizeBefore p.length = _ := place_before h4 h h0 hc (Nat.le_refl _)
       rw [h1, h2, pos, liveAt_end (Nat.le_refl _), shift_none]
-      have h3 := (Program.toExecutable (Instr := AInstr) (Const := Kraken.AArch64.ConstExpr)
+      have h3 := (Program.toExecutable (Instr := AIns) (Const := Kraken.AArch64.ConstExpr)
         bs.flatten).sizeBefore_le (idx bs p.length)
       rw [Program.map_size_toExecutable_eq] at h3
       exact Nat.lt_of_le_of_lt h3 l.no_overflow
@@ -328,7 +336,7 @@ def placeWf (h4 : Four bs.flatten) (h : trBlocks L p = some bs) (h0 : headLive p
 
 /-- Nothing lies between the `j`-th directive and the next. -/
 def Zero (p : List (Live × XDir)) (bs : List (List ADir))
-    [Layout (Instr := AInstr) (Const := Kraken.AArch64.ConstExpr) bs.flatten] (j : Nat) : Prop :=
+    [Layout (Instr := AIns) (Const := Kraken.AArch64.ConstExpr) bs.flatten] (j : Nat) : Prop :=
   off bs (j + 1) = off bs j ∧ liveAt p (j + 1) = liveAt p j
 
 theorem pos_step (h4 : Four bs.flatten) (h : trBlocks L p = some bs) {c : Nat} (hc : c ≤ 2) {k : Nat} (hk : k < p.length) :

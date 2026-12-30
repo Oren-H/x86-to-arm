@@ -30,44 +30,44 @@ structure Lib (W : Type) where
 variable {W : Type}
 
 /-- One step of an x86-64 program with a library. -/
-def stepXL (lib : Lib W) (Rd Wr : Nat → Prop) (Ex : Std.Rco Int64 → Prop) (e : Kraken.X64.Executable)
+def stepXL (lib : Lib W) (Rd Wr : Nat → Prop) (Ex : Std.Rco Int64 → Prop) (e : Kraken.Executable XInstr Kraken.X64.ConstExpr)
     (x : Kraken.X64.MachineState × W) (post : Kraken.X64.MachineState × W → Prop) : Prop :=
   (lib.entry x.1.pc ∧ lib.pre x.1.pc x.1.data x.2 ∧
     ∀ y w, lib.res x.1.pc x.1.data x.2 y w → post (y, w)) ∨
   (¬ lib.entry x.1.pc ∧ stepX Rd Wr Ex e x.1 fun y => post (y, x.2))
 
 /-- An AArch64 library: a call from this state leads, on every path, to a state with that property. -/
-abbrev LibA (W : Type) := Kraken.AArch64.MachineState × W → (Kraken.AArch64.MachineState × W → Prop) → Prop
+abbrev LibA (W : Type) := Kraken.MachineState VData × W → (Kraken.MachineState VData × W → Prop) → Prop
 
 /-- One step of an AArch64 program with a library that is called at the addresses `entry`. -/
 def stepAL (entry : Int64 → Prop) (A : LibA W) (Rd Wr : Nat → Prop) (Ex : Std.Rco Int64 → Prop)
-    (e : Kraken.AArch64.Executable) (x : Kraken.AArch64.MachineState × W)
-    (post : Kraken.AArch64.MachineState × W → Prop) : Prop :=
+    (e : Kraken.Executable AIns Kraken.AArch64.ConstExpr) (x : Kraken.MachineState VData × W)
+    (post : Kraken.MachineState VData × W → Prop) : Prop :=
   (entry x.1.pc ∧ A x post) ∨ (¬ entry x.1.pc ∧ stepA Rd Wr Ex e x.1 fun y => post (y, x.2))
 
 /-- **What is assumed of the AArch64 library and its adapters.** Called with the registers and the memory of an x86-64
 state in which the x86-64 function may be called, it ends with the registers and the memory of a state in which the
 x86-64 function may end, goes on at the same address, and leaves the same world. -/
 def Lib.Implemented (lib : Lib W) (A : LibA W) : Prop :=
-  ∀ (v : Int64) (s : XData) (t : AData) (w : W) (post : Kraken.AArch64.MachineState × W → Prop),
-    lib.entry v → lib.pre v s w → Rel .none s (abs t) →
-    (∀ y w' t', lib.res v s w y w' → Rel .none y.data (abs t'.data) → t'.pc = y.pc → post (t', w')) → A (⟨t, v⟩, w) post
+  ∀ (v : Int64) (s : XData) (t : VData) (w : W) (post : Kraken.MachineState VData × W → Prop),
+    lib.entry v → lib.pre v s w → RelV .none s t →
+    (∀ y w' t', lib.res v s w y w' → RelV .none y.data t'.data → t'.pc = y.pc → post (t', w')) → A (⟨t, v⟩, w) post
 
 /-! ## Steps without the library -/
 
-theorem stepA_stuck {Rd Wr : Nat → Prop} {Ex : Std.Rco Int64 → Prop} {q : AProg} [l : WellFormedLayout q] {t : AData}
+theorem stepA_stuck {Rd Wr : Nat → Prop} {Ex : Std.Rco Int64 → Prop} {q : AProg} [l : WellFormedLayout q] {t : VData}
     {v : Int64} (h : ZeroSizePrefix (q.toExecutable.directivesAtAddress v) []) {post}
     (hs : stepA Rd Wr Ex q.toExecutable ⟨t, v⟩ post) : post ⟨t, v⟩ := by
-  unfold stepA Kraken.AArch64.Executable.step at hs
+  unfold stepA aStep at hs
   dsimp only at hs
-  rw [Kraken.AArch64.Directives.interp_directivesAtAddress_of_zeroSizePrefix h] at hs
+  rw [dirsInterp_prefix h] at hs
   exact hs
 
 /-- No `.align 0`, which may take room and not be a fault. -/
 def NoZeroAlign (q : AProg) : Prop := ∀ (i a : Nat) (f : Option Nat), q[i]? = some (.align a f) → (a == 0) = false
 
 /-- From an address outside of the program it gets nowhere. -/
-theorem stepA_outside {Rd Wr : Nat → Prop} {Ex : Std.Rco Int64 → Prop} {q : AProg} [l : WellFormedLayout q] {t : AData}
+theorem stepA_outside {Rd Wr : Nat → Prop} {Ex : Std.Rco Int64 → Prop} {q : AProg} [l : WellFormedLayout q] {t : VData}
     {v : Int64} (hq : NoZeroAlign q) (ho : ¬ Inside q v) {post}
     (hs : stepA Rd Wr Ex q.toExecutable ⟨t, v⟩ post) : post ⟨t, v⟩ := by
   rcases dirs_at q v with hz | ⟨m, d, hm, zm, em⟩
@@ -76,9 +76,9 @@ theorem stepA_outside {Rd Wr : Nat → Prop} {Ex : Std.Rco Int64 → Prop} {q : 
   by_cases hd : ∃ a f, d = .align a f
   · obtain ⟨a, f, rfl⟩ := hd
     subst em
-    unfold stepA Kraken.AArch64.Executable.step at hs
+    unfold stepA aStep at hs
     dsimp only at hs
-    rw [Kraken.AArch64.Directives.interp_directivesAtAddress_of_zeroSizePrefix
+    rw [dirsInterp_prefix
       (Program.directivesAtAddress_addrOf q hm zm)] at hs
     have hc : q.toExecutable.program[m]? = some {directive := .align a f, size := l.size m} := by
       rw [Layout.apply_getElem?, hm]; rfl
@@ -92,7 +92,7 @@ theorem stepA_outside {Rd Wr : Nat → Prop} {Ex : Std.Rco Int64 → Prop} {q : 
       have : x < 2 ^ 64 := by omega
       simp only [beq_eq_false_iff_ne]
       grind
-    simp only [Kraken.AArch64.Directives.interp, Kraken.AArch64.Directive.interp, hq m a f hm] at hs
+    simp only [dirsInterp, dirInterp, hq m a f hm] at hs
     rw [hne] at hs
     cases f <;> simp [AllP] at hs
   · refine ho ⟨m, 0, fun a f h => hd ⟨a, f, Option.some.inj (hm.symm.trans h)⟩, zm, ?_⟩
@@ -122,8 +122,8 @@ theorem noZeroAlign {L : LabelLive} {p : List (Live × XDir)} {bs : List (List A
 /-- A run of the AArch64 program's own steps is one of the program with the library. -/
 theorem lift_run {entry : Int64 → Prop} {A : LibA W} {Rd Wr : Nat → Prop} {Ex : Std.Rco Int64 → Prop} {q : AProg}
     [l : WellFormedLayout q] (hq : NoZeroAlign q) (he : ∀ v, entry v → ¬ Inside q v)
-    {P : Kraken.AArch64.MachineState → Prop}
-    {t : Kraken.AArch64.MachineState} (w : W) (h : Eventually (stepA Rd Wr Ex q.toExecutable) P t) :
+    {P : Kraken.MachineState VData → Prop}
+    {t : Kraken.MachineState VData} (w : W) (h : Eventually (stepA Rd Wr Ex q.toExecutable) P t) :
     Eventually (stepAL entry A Rd Wr Ex q.toExecutable) (fun x => P x.1 ∧ x.2 = w) (t, w) := by
   induction h with
   | done _ h => exact .done _ ⟨h, rfl⟩
@@ -134,7 +134,7 @@ theorem lift_run {entry : Int64 → Prop} {A : LibA W} {Rd Wr : Nat → Prop} {E
       · simpa using h
       · rintro ⟨y, _⟩ ⟨hy, rfl⟩; exact ih y hy
 
-theorem stay_post_lib {lib : Lib W} {Rd Wr : Nat → Prop} {Ex : Std.Rco Int64 → Prop} {e : Kraken.X64.Executable}
+theorem stay_post_lib {lib : Lib W} {Rd Wr : Nat → Prop} {Ex : Std.Rco Int64 → Prop} {e : Kraken.Executable XInstr Kraken.X64.ConstExpr}
     {s : XData} {v : Int64} {w : W} (h : ∀ post, stepX Rd Wr Ex e ⟨s, v⟩ post → post ⟨s, v⟩) (hv : ¬ lib.entry v) {post}
     (hs : Eventually (stepXL lib Rd Wr Ex e) post (⟨s, v⟩, w)) : post (⟨s, v⟩, w) := by
   generalize hx : ((⟨s, v⟩, w) : Kraken.X64.MachineState × W) = x at hs
@@ -150,7 +150,7 @@ theorem stay_post_lib {lib : Lib W} {Rd Wr : Nat → Prop} {Ex : Std.Rco Int64 �
 
 section
 variable {L : LabelLive} {p : List (Live × XDir)} {bs : List (List ADir)}
-variable [l : WellFormedLayout (Instr := AInstr) (Const := Kraken.AArch64.ConstExpr) bs.flatten]
+variable [l : WellFormedLayout (Instr := AIns) (Const := Kraken.AArch64.ConstExpr) bs.flatten]
 variable {Rd Wr : Nat → Prop} {Ex1 Ex2 : Std.Rco Int64 → Prop}
 
 /-- An address outside of the program is the same one in all three runs. -/
@@ -177,14 +177,14 @@ theorem runs_return_lib (h4 : Four bs.flatten) (h : trBlocks L p = some bs) (h0 
       Eventually (stepXL lib Rd Wr Ex1 (prog p).toExecutable) (fun x => x.1.pc = ra ∧ Q x.1.data x.2) x)
     {v2 v3 : Int64} (r2 : letI := placeWf h4 h h0 2 (by omega);
       Eventually (stepXL lib Rd Wr Ex2 (prog p).toExecutable) (fun x => x.1.pc = ra ∧ Q x.1.data x.2) (⟨x.1.data, v2⟩, x.2))
-    {g : Live} {t : AData} (ha : At p bs g x.1.pc v2 v3) (hr : Rel g x.1.data (abs t)) :
+    {g : Live} {t : VData} (ha : At p bs g x.1.pc v2 v3) (hr : RelV g x.1.data t) :
     Eventually (stepAL lib.entry A Rd Wr (ExecIn (arm bs)) (arm bs).toExecutable)
-      (fun x' => x'.1.pc = ra ∧ ∃ s', Rel .none s' (abs x'.1.data) ∧ Q s' x'.2) (⟨t, v3⟩, x.2) := by
+      (fun x' => x'.1.pc = ra ∧ ∃ s', RelV .none s' x'.1.data ∧ Q s' x'.2) (⟨t, v3⟩, x.2) := by
   -- where one run is at the return address, so are the others
-  have fin {s : XData} {w : W} {v1 v2 v3 : Int64} {g : Live} {t : AData} (ha : At p bs g v1 v2 v3) (hr : Rel g s (abs t))
+  have fin {s : XData} {w : W} {v1 v2 v3 : Int64} {g : Live} {t : VData} (ha : At p bs g v1 v2 v3) (hr : RelV g s t)
       (hv : v1 = ra ∨ v2 = ra) (hq : Q s w) :
       Eventually (stepAL lib.entry A Rd Wr (ExecIn (arm bs)) (arm bs).toExecutable)
-        (fun x' => x'.1.pc = ra ∧ ∃ s', Rel .none s' (abs x'.1.data) ∧ Q s' x'.2) (⟨t, v3⟩, w) := by
+        (fun x' => x'.1.pc = ra ∧ ∃ s', RelV .none s' x'.1.data ∧ Q s' x'.2) (⟨t, v3⟩, w) := by
     obtain ⟨e1, e2⟩ := ha.outside h4 h (O := (· = ra)) (by rintro _ rfl; exact ho) (hv.imp_right .inl)
     exact .done _ ⟨by rcases hv with rfl | rfl <;> simp [e1, e2], s, hr.weaken (sub_none _), hq⟩
   induction r1 generalizing v2 v3 g t with
@@ -232,14 +232,14 @@ theorem translateProgram_returns_lib {live : Nat → Live} {L : LabelLive} {entr
     (h : translateProgram live L entries p = some q) [l : WellFormedLayout q] (h4 : Four q) :
     ∃ P1 P2 : WellFormedLayout p, (∀ m, DataA q m → (letI := P1; DataX p m) ∧ (letI := P2; DataX p m)) ∧
       ∀ (W : Type) (lib : Lib W) (A : LibA W), lib.Implemented A → (∀ v, lib.entry v → ¬ Inside q v) → ∀ n ∈ entries,
-      ∀ (Rd Wr : Nat → Prop) (Ex1 Ex2 : Std.Rco Int64 → Prop) (Q : XData → W → Prop) (ra : Int64) (s : XData) (t : AData)
-        (w : W), Rel .none s (abs t) → ¬ Inside q ra → ¬ lib.entry ra →
+      ∀ (Rd Wr : Nat → Prop) (Ex1 Ex2 : Std.Rco Int64 → Prop) (Q : XData → W → Prop) (ra : Int64) (s : XData) (t : VData)
+        (w : W), RelV .none s t → ¬ Inside q ra → ¬ lib.entry ra →
         (letI := P1; Eventually (stepXL lib Rd Wr Ex1 p.toExecutable) (fun x => x.1.pc = ra ∧ Q x.1.data x.2)
           (⟨s, @Labels.label! p.toExecutable.labels n⟩, w)) →
         (letI := P2; Eventually (stepXL lib Rd Wr Ex2 p.toExecutable) (fun x => x.1.pc = ra ∧ Q x.1.data x.2)
           (⟨s, @Labels.label! p.toExecutable.labels n⟩, w)) →
         Eventually (stepAL lib.entry A Rd Wr (ExecIn q) q.toExecutable)
-          (fun x => x.1.pc = ra ∧ ∃ s', Rel .none s' (abs x.1.data) ∧ Q s' x.2)
+          (fun x => x.1.pc = ra ∧ ∃ s', RelV .none s' x.1.data ∧ Q s' x.2)
           (⟨t, @Labels.label! q.toExecutable.labels n⟩, w) := by
   unfold translateProgram at h
   split at h

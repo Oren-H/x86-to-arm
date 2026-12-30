@@ -29,7 +29,7 @@ theorem target_interp [Labels] (o : RegOrMem .W64) (s : XData) (p : Std.Rco Int6
 
 section
 variable {L : LabelLive} {p : List (Live × XDir)} {bs : List (List ADir)}
-variable [l : WellFormedLayout (Instr := AInstr) (Const := Kraken.AArch64.ConstExpr) bs.flatten]
+variable [l : WellFormedLayout (Instr := AIns) (Const := Kraken.AArch64.ConstExpr) bs.flatten]
 variable {Rd Wr : Nat → Prop} {Ex1 Ex2 : Std.Rco Int64 → Prop} {mid1 mid2 : Kraken.X64.MachineState → Prop}
 variable {l1 l2 : Labels}
 
@@ -47,9 +47,9 @@ include hl
 
 theorem jumpInd_next {m : Nat} {f : Live} {w : Width} {o : RegOrMem .W64} {b}
     (h : jumpInd (fun l => L l = some .none) o = some b) (hb : bs[m]? = some b)
-    {s : XData} {t : AData} (hr : Rel f s (abs t))
-    (x1 : One l1 Rd Wr Ex1 mid1 (.instr (.regular .W64 w (.jmp (target o)))) (ax p bs 1 m) (ax p bs 1 (m + 1)) s)
-    (x2 : One l2 Rd Wr Ex2 mid2 (.instr (.regular .W64 w (.jmp (target o)))) (ax p bs 2 m) (ax p bs 2 (m + 1)) s) :
+    {s : XData} {t : VData} (hr : RelV f s t)
+    (x1 : One l1 Rd Wr Ex1 mid1 (.instr (.base (.regular .W64 w (.jmp (target o))))) (ax p bs 1 m) (ax p bs 1 (m + 1)) s)
+    (x2 : One l2 Rd Wr Ex2 mid2 (.instr (.base (.regular .W64 w (.jmp (target o))))) (ax p bs 2 m) (ax p bs 2 (m + 1)) s) :
     Next Rd Wr p bs mid1 mid2 t (aa bs m) := by
   obtain ⟨k, hk, rfl⟩ := Option.map_eq_some_iff.mp h
   have ho := fetch_ok hk
@@ -62,44 +62,44 @@ theorem jumpInd_next {m : Nat} {f : Live} {w : Width} {o : RegOrMem .W64} {b}
   simp only [Operation.interp, target_interp] at x1 x2
   rw [@allP_rm _ _ _ _ _ _ l1 a1 _ _ ho] at x1
   rw [@allP_rm _ _ _ _ _ _ l2 a2 _ _ ho] at x2
-  obtain ⟨a', h1, h2, h3, h4, _⟩ := fetch_steps (Wr := Wr) hk (by decide) hr x1.1 (by simp)
-  obtain ⟨t', rfl, r⟩ := run_steps (q := arm bs) (i := idx bs m) (fun j x hj => flatten_get hb (by
+  obtain ⟨a', h1, h2, h3, h4, _⟩ := fetch_steps (Wr := Wr) hk (by decide) hr.rel x1.1 (by simp)
+  obtain ⟨t', rfl, tv, r⟩ := run_steps (q := arm bs) (i := idx bs m) (fun j x hj => flatten_get hb (by
     rw [List.getElem?_append_left (by simpa using (List.getElem?_eq_some_iff.mp hj).1)]; simp [hj])) h1
   have hq := flatten_get (j := k.code.length) (x := ins (.BR (xr _ k.reg))) hb (by
     rw [List.getElem?_append_right (by simp)]; simp)
-  refine ⟨.none, s, t', _, _, _, .any _, (hr.keep (h3.mono (by simp)) h4).weaken (sub_none _), x1.2, x2.2,
+  refine ⟨.none, s, t', _, _, _, .any _, (hr.cpu (hr.rel.keep (h3.mono (by simp)) h4) tv rfl fun h => (congrArg (·.v) h4).trans (hr.pf h)).weaken (sub_none _), x1.2, x2.2,
     fun post hp => r post (stepA_at (q := arm bs) hq ⟨⟨_, _, hq, rfl⟩, ?_⟩)⟩
-  show AllP _ _ _ _ (Kraken.Effects.done ⟨t', Int64.ofInt (t'.regs.getRegOrZr (xr .W64 k.reg)).signed⟩)
+  show RunA Rd Wr bs post ⟨t', Int64.ofInt (t'.cpu.regs.getRegOrZr (xr .W64 k.reg)).signed⟩
   rw [br_target ((BitVec.setWidth_eq _).symm.trans h2)]
   exact hp
 
 omit hl in
 /-- The return address on the stack: `adr x30, .+12` and the `str`, before a third instruction of four bytes. -/
 theorem push_return (h4 : Four bs.flatten) {i : Nat} (hq0 : (arm bs)[i]? = some (ins (.ADR (xr _ .X30) (.int64 12))))
-    (hq1 : (arm bs)[i + 1]? = some (.instr (M.push (.reg .X30) (gpr .rsp)).arm)) {y : AInstr}
-    (hq2 : (arm bs)[i + 2]? = some (.instr y)) {f : Live} {s : XData} {t : AData} (hr : Rel f s (abs t))
+    (hq1 : (arm bs)[i + 1]? = some (.instr (.base (M.push (.reg .X30) (gpr .rsp)).arm))) {y : AIns}
+    (hq2 : (arm bs)[i + 2]? = some (.instr y)) {f : Live} {s : XData} {t : VData} (hr : RelV f s t)
     (q2 : BytesIn Wr (s.regs.get64 .rsp - 8) 8) (q3 : (Mem.loadInt s.dmem (s.regs.get64 .rsp - 8) 8).isSome) :
-    ∃ t', Rel f { s with
+    ∃ t', RelV f { s with
           regs := s.regs.set64 .rsp (s.regs.get64 .rsp - 8)
           dmem := Mem.storeInt s.dmem (s.regs.get64 .rsp - 8) 8
-            ((arm bs).toExecutable.addrOf (i + 3)).toBitVec.toInt } (abs t') ∧
-      (∀ r, r ≠ gpr .rsp → r ≠ .X30 → (abs t').reg r = (abs t).reg r) ∧
+            ((arm bs).toExecutable.addrOf (i + 3)).toBitVec.toInt } t' ∧
+      (∀ r, r ≠ gpr .rsp → r ≠ .X30 → (abs t'.cpu).reg r = (abs t.cpu).reg r) ∧
       ∀ post, RunA Rd Wr bs post ⟨t', (arm bs).toExecutable.addrOf (i + 2)⟩ →
         RunA Rd Wr bs post ⟨t, (arm bs).toExecutable.addrOf i⟩ := by
   let ad : BitVec 64 := s.regs.get64 .rsp - 8
   let ra : BitVec 64 := ((arm bs).toExecutable.addrOf (i + 3)).toBitVec
-  let t1 : AData := { t with regs := t.regs.setRegOrZr (xr .W64 .X30) ra }
-  have ht1 : abs t1 = (abs t).set .X30 ra := setZr t .W64 (.reg .X30) ra
-  have hreg (q : Reg64) : (abs t1).reg (gpr q) = s.regs.get64 q := by
-    rw [ht1, set_other _ _ (by cases q <;> decide)]; exact hr.reg q
-  obtain ⟨t2, ht, r⟩ := run_steps (q := arm bs) (i := i + 1) (c := [M.push (.reg .X30) (gpr .rsp)]) (t := t1)
+  let t1 : VData := { t with cpu := { t.cpu with regs := t.cpu.regs.setRegOrZr (xr .W64 .X30) ra } }
+  have ht1 : abs t1.cpu = (abs t.cpu).set .X30 ra := setZr t.cpu .W64 (.reg .X30) ra
+  have hreg (q : Reg64) : (abs t1.cpu).reg (gpr q) = s.regs.get64 q := by
+    rw [ht1, set_other _ _ (by cases q <;> decide)]; exact hr.rel.reg q
+  obtain ⟨t2, ht, tv, r⟩ := run_steps (q := arm bs) (i := i + 1) (c := [M.push (.reg .X30) (gpr .rsp)]) (t := t1)
     (Rd := Rd) (Wr := Wr)
-    (a := { (abs t1).set (gpr .rsp) ad with mem := Mem.storeInt s.dmem ad 8 ra.toInt })
+    (a := { (abs t1.cpu).set (gpr .rsp) ad with mem := Mem.storeInt s.dmem ad 8 ra.toInt })
     (fun j x hj => by cases j <;> simp at hj; subst hj; exact hq1)
-    ⟨_, ⟨by rw [hreg]; exact q2, by rw [hreg]; exact hr.mem ▸ q3, by
-      have : (abs t1).get (.reg .X30) = ra := by rw [ht1]; exact set_same ..
+    ⟨_, ⟨by rw [hreg]; exact q2, by rw [hreg]; exact hr.rel.mem ▸ q3, by
+      have : (abs t1.cpu).get (.reg .X30) = ra := by rw [ht1]; exact set_same ..
       rw [hreg, this]
-      exact congrArg (fun x => AState.mk _ _ (Mem.storeInt x _ _ _)) hr.mem.symm⟩, rfl⟩
+      exact congrArg (fun x => AState.mk _ _ (Mem.storeInt x _ _ _)) hr.rel.mem.symm⟩, rfl⟩
   have o1 := size_eq (arm bs) hq0
   have o2 := size_eq (arm bs) hq1
   have o3 := size_eq (arm bs) hq2
@@ -112,28 +112,30 @@ theorem push_return (h4 : Four bs.flatten) {i : Nat} (hq0 : (arm bs)[i]? = some 
     rw [o3, z3, o2, z2, o1, z1]
     show (l.start + .ofNat ((arm bs).toExecutable.sizeBefore i)).toBitVec + _ = _
     simp [BitVec.add_assoc]
-  refine ⟨t2, ⟨fun q => ?_, by rw [ht], by rw [ht]; exact hr.fl, hr.df⟩, fun q h1 h2 => ?_, fun post hp => ?_⟩
-  · show (abs t2).reg _ = (s.regs.set64 .rsp ad).get64 q
+  have hfl : (abs t2.cpu).fl = (abs t.cpu).fl := by rw [ht]; rfl
+  refine ⟨t2, hr.cpu ⟨fun q => ?_, by rw [ht], by rw [hfl]; exact hr.rel.fl, hr.rel.df⟩ tv rfl
+    (fun h => (congrArg (·.v) hfl).trans (hr.pf h)), fun q h1 h2 => ?_, fun post hp => ?_⟩
+  · show (abs t2.cpu).reg _ = (s.regs.set64 .rsp ad).get64 q
     rw [ht]
-    show ((abs t1).set (gpr .rsp) ad).reg (gpr q) = _
+    show ((abs t1.cpu).set (gpr .rsp) ad).reg (gpr q) = _
     rw [xget_set]
     split
     · subst q; exact set_same ..
     · rename_i hq; rw [set_other _ _ fun h => hq (gpr_inj.mp h)]; exact hreg q
   · rw [ht]
-    show ((abs t1).set (gpr .rsp) ad).reg q = _
+    show ((abs t1.cpu).set (gpr .rsp) ad).reg q = _
     rw [set_other _ _ h1, ht1, set_other _ _ h2]
   · refine stepA_at (q := arm bs) (t := t) hq0 ⟨⟨_, _, hq0, rfl⟩, ?_⟩
     let v := BitVec.ofInt 64 (((arm bs).toExecutable.addrOf i).toInt + (12 : Int64).toInt)
-    show RunA Rd Wr bs post ⟨{ t with regs := t.regs.setRegOrZr (xr .W64 .X30) v }, _⟩
+    show RunA Rd Wr bs post ⟨{ t with cpu := { t.cpu with regs := t.cpu.regs.setRegOrZr (xr .W64 .X30) v } }, _⟩
     rw [show v = ra from r1]
     exact r post hp
 
 theorem callInd_next (h4 : Four bs.flatten) {m : Nat} {f : Live} {w : Width} {o : RegOrMem .W64} {b}
     (h : callInd (fun l => L l = some .none) (liveAt p (m + 1)) o = some b) (hb : bs[m]? = some b)
-    {s : XData} {t : AData} (hr : Rel f s (abs t))
-    (x1 : One l1 Rd Wr Ex1 mid1 (.instr (.regular .W64 w (.call (target o)))) (ax p bs 1 m) (ax p bs 1 (m + 1)) s)
-    (x2 : One l2 Rd Wr Ex2 mid2 (.instr (.regular .W64 w (.call (target o)))) (ax p bs 2 m) (ax p bs 2 (m + 1)) s) :
+    {s : XData} {t : VData} (hr : RelV f s t)
+    (x1 : One l1 Rd Wr Ex1 mid1 (.instr (.base (.regular .W64 w (.call (target o))))) (ax p bs 1 m) (ax p bs 1 (m + 1)) s)
+    (x2 : One l2 Rd Wr Ex2 mid2 (.instr (.base (.regular .W64 w (.call (target o))))) (ax p bs 2 m) (ax p bs 2 (m + 1)) s) :
     Next Rd Wr p bs mid1 mid2 t (aa bs m) := by
   unfold callInd at h
   split at h
@@ -159,14 +161,14 @@ theorem callInd_next (h4 : Four bs.flatten) {m : Nat} {f : Live} {w : Width} {o 
   simp only [allP_store, ax_clean hv] at x1 x2
   obtain ⟨x0, ⟨q2, q3⟩, x1⟩ := x1
   obtain ⟨_, _, x2⟩ := x2
-  obtain ⟨a', h1, h2, h3, h5, h6, _⟩ := fetch_steps (Wr := Wr) hk (by decide) hr x0 (by simp)
-  obtain ⟨t', rfl, r⟩ := run_steps (q := arm bs) (i := idx bs m) (fun j x hj => flatten_get hb (by
+  obtain ⟨a', h1, h2, h3, h5, h6, _⟩ := fetch_steps (Wr := Wr) hk (by decide) hr.rel x0 (by simp)
+  obtain ⟨t', rfl, tv, r⟩ := run_steps (q := arm bs) (i := idx bs m) (fun j x hj => flatten_get hb (by
     rw [List.getElem?_append_left (by simpa using (List.getElem?_eq_some_iff.mp hj).1)]; simp [hj])) h1
-  have at3 (j : Nat) {x} (hx : [ins (.ADR (xr _ .X30) (.int64 12)), .instr (M.push (.reg .X30) (gpr .rsp)).arm,
+  have at3 (j : Nat) {x} (hx : [ins (.ADR (xr _ .X30) (.int64 12)), .instr (.base (M.push (.reg .X30) (gpr .rsp)).arm),
       ins (.BLR (xr _ k.reg))][j]? = some x) : (arm bs)[idx bs m + k.code.length + j]? = some x := by
     rw [Nat.add_assoc]
     exact flatten_get hb (by rw [List.getElem?_append_right (by simp)]; simpa using hx)
-  have hr' := hr.keep (h3.mono (by simp)) h5
+  have hr' : RelV f s t' := hr.cpu (hr.rel.keep (h3.mono (by simp)) h5) tv rfl fun h => (congrArg (·.v) h5).trans (hr.pf h)
   have hq2 := at3 2 rfl
   obtain ⟨t2, k1, k2, r2⟩ := push_return (Rd := Rd) h4 (at3 0 rfl) (at3 1 rfl) hq2 hr' q2 q3
   have hx : k.reg ≠ .X30 := by
@@ -177,15 +179,15 @@ theorem callInd_next (h4 : Four bs.flatten) {m : Nat} {f : Live} {w : Width} {o 
     rw [← aa_eq, idx_succ hb]; simp [Nat.add_assoc]
   rw [e3] at k1
   let ra : BitVec 64 := (aa bs (m + 1)).toBitVec
-  let t3 : AData := { t2 with regs := t2.regs.setRegOrZr (xr .W64 .X30) ra }
-  have ht3 : abs t3 = (abs t2).set .X30 ra := setZr t2 .W64 (.reg .X30) ra
-  refine ⟨.none, _, t3, _, _, _, .any _, Rel.weaken (f := f) ⟨fun q => ?_, by rw [ht3]; exact k1.mem, by
-    rw [ht3]; exact k1.fl, k1.df⟩ (sub_none _), x1, x2,
+  let t3 : VData := { t2 with cpu := { t2.cpu with regs := t2.cpu.regs.setRegOrZr (xr .W64 .X30) ra } }
+  have ht3 : abs t3.cpu = (abs t2.cpu).set .X30 ra := setZr t2.cpu .W64 (.reg .X30) ra
+  refine ⟨.none, _, t3, _, _, _, .any _, k1.cpu ⟨fun q => ?_, by rw [ht3]; exact k1.rel.mem,
+    frel_none _ _, k1.rel.df⟩ rfl rfl (pf_none _ _), x1, x2,
     fun post hp => r post (r2 post (stepA_at (q := arm bs) hq2 ⟨⟨_, _, hq2, rfl⟩, ?_⟩))⟩
-  · rw [ht3, set_other _ _ (by cases q <;> decide)]; exact k1.reg q
+  · rw [ht3, set_other _ _ (by cases q <;> decide)]; exact k1.rel.reg q
   · let v := BitVec.ofInt 64 ((arm bs).toExecutable.addrOf (idx bs m + k.code.length + 3)).toInt
-    show RunA Rd Wr bs post ⟨{ t2 with regs := t2.regs.setRegOrZr (xr .W64 .X30) v },
-      Int64.ofInt (t2.regs.getRegOrZr (xr .W64 k.reg)).signed⟩
+    show RunA Rd Wr bs post ⟨{ t2 with cpu := { t2.cpu with regs := t2.cpu.regs.setRegOrZr (xr .W64 .X30) v } },
+      Int64.ofInt (t2.cpu.regs.getRegOrZr (xr .W64 k.reg)).signed⟩
     rw [show v = ra from (ofInt_int64 _).trans (congrArg Int64.toBitVec e3), br_target ((k2 _ hsp hx).trans ((BitVec.setWidth_eq _).symm.trans h2))]
     exact hp
 

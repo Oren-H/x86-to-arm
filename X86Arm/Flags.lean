@@ -102,9 +102,11 @@ theorem frel_log (live : Live) {n : Nat} (v : BitVec n) (af : Bool) :
 theorem frel_none (x y) : FRel .none x y := by constructor <;> intro h <;> cases h
 
 /-- The condition codes agree. -/
-theorem cond_eq {cc u c} (h : cond cc = some (u, c)) {f : Live} {x y} (hf : FRel f x y) (hu : u.sub f = true) :
-    c.interp y = cc.interp x := by
+theorem cond_eq {cc u c} (h : cond cc = some (u, c)) {f : Live} {x y} (hf : FRel f x y) (hp : PfRel f x y)
+    (hu : u.sub f = true) : c.interp y = cc.interp x := by
   obtain ⟨h1, h2, h3, h4⟩ := hf.sub hu
+  have h5 := hp.sub hu
+  unfold PfRel at h5
   cases cc <;> cases h <;>
     simp_all [Kraken.X64.CondCode.interp, Kraken.AArch64.CondCode.interp] <;>
     cases x.cf <;> cases x.zf <;> cases x.sf <;> cases x.of <;> rfl

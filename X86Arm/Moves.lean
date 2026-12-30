@@ -333,7 +333,7 @@ theorem invert_eq {cc u c} (h : cond cc = some (u, c)) (y : Kraken.AArch64.Statu
 
 theorem setcc_sim {cc : Kraken.X64.CondCode} {r : Reg .W8} {u c} {f live : Live} {e} (h : cond cc = some (u, c))
     (he : writeBack (.reg r) none = some e)
-    (hu : u.sub f = true) (hl : live.sub f = true) {s : XData} {a : AState} (hr : Rel f s a) :
+    (hu : u.sub f = true) (hl : live.sub f = true) {s : XData} {a : AState} (hr : Rel f s a) (hp : PfRel f s.status a.fl) :
     Sim A lab Rd Wr live (w := .W8) (.setcc cc (.reg r)) (.csetn TD c.invert :: e) s a := by
   have h1 : Steps A Rd Wr [.csetn TD c.invert] a ((M.csetn TD c.invert).exec A a) := steps_one _ rfl
   have hk : Keep scr a ((M.csetn TD c.invert).exec A a) := Keep.set _ _ _ (by simp)
@@ -342,13 +342,13 @@ theorem setcc_sim {cc : Kraken.X64.CondCode} {r : Reg .W8} {u c} {f live : Live}
     (v := BitVec.ofNat 8 (cc.interp s.status).toNat) (by
       rw [show resReg (.reg r : RegOrMem .W8) = TD by cases r <;> rfl]
       show (((M.csetn TD c.invert).exec A a).reg TD).setWidth 8 = _
-      simp only [M.exec, set_same, invert_eq h, cond_eq h hr.fl hu]
+      simp only [M.exec, set_same, invert_eq h, cond_eq h hr.fl hp hu]
       cases cc.interp s.status <;> rfl) (hr.fl.sub hl)
   exact ⟨_, a2, h1.append i1, i2, fun hL Rd Wr Ex post p next jmp h => h⟩
 
 theorem setccMem_sim {cc : Kraken.X64.CondCode} {d : AddrExpr} {u c} {f live : Live} {e b o} (h : cond cc = some (u, c))
     (h2 : addrMem lab .W8 d = some (e, b, o)) (hu : u.sub f = true) (hl : live.sub f = true) {s : XData} {a : AState}
-    (hr : Rel f s a) (hx : XRuns A lab Rd Wr (w := .W8) (.setcc cc (.mem d)) s) :
+    (hr : Rel f s a) (hp : PfRel f s.status a.fl) (hx : XRuns A lab Rd Wr (w := .W8) (.setcc cc (.mem d)) s) :
     Sim A lab Rd Wr live (w := .W8) (.setcc cc (.mem d)) (.csetn TS c.invert :: e ++ [.st (memW .W8) (.reg TS) b o]) s a := by
   have hd : RmOk lab (.mem d : RegOrMem .W8) := addrMem_ok h2
   let v : BitVec 8 := BitVec.ofNat 8 (cc.interp s.status).toNat
@@ -363,7 +363,7 @@ theorem setccMem_sim {cc : Kraken.X64.CondCode} {d : AddrExpr} {u c} {f live : L
   obtain ⟨⟨q2, q3⟩, _⟩ := next hL _ _ _ _ _ _ _ hx
   let a1 := (M.csetn TS c.invert).exec A a
   have hv : (a1.reg TS).setWidth 8 = v := by
-    simp only [a1, M.exec, set_same, invert_eq h, cond_eq h hr.fl hu, v]
+    simp only [a1, M.exec, set_same, invert_eq h, cond_eq h hr.fl hp hu, v]
     cases cc.interp s.status <;> rfl
   have hr1 : Rel f s a1 := hr.keep (Keep.set _ _ _ (by simp)) rfl
   obtain ⟨a2, j1, j2, j3, j4, j5⟩ := addrMem_steps (A := A) (Rd := Rd) (Wr := Wr) h2 hr1.reg
@@ -379,7 +379,7 @@ theorem setccMem_sim {cc : Kraken.X64.CondCode} {d : AddrExpr} {u c} {f live : L
 
 theorem cmovcc_sim {w : Width} {cc : Kraken.X64.CondCode} {r : Reg64} {x : RegOrMem w} {u c} {f live : Live} {l : Loc}
     (h : cond cc = some (u, c)) (hu : u.sub f = true) (hl : live.sub f = true) (hw : isWide w = true)
-    (h1 : fetch lab TS x = some l) {s : XData} {a : AState} (hr : Rel f s a)
+    (h1 : fetch lab TS x = some l) {s : XData} {a : AState} (hr : Rel f s a) (hp : PfRel f s.status a.fl)
     (hx : XRuns A lab Rd Wr (.cmovcc cc (.low r w) x) s) :
     Sim A lab Rd Wr live (.cmovcc cc (.low r w) x)
       (l.code ++ [.csel (rw w) (gpr r) (.reg l.reg) (.reg (gpr r)) c]) s a := by
@@ -396,7 +396,7 @@ theorem cmovcc_sim {w : Width} {cc : Kraken.X64.CondCode} {r : Reg64} {x : RegOr
   refine reg_sim hr (r := r) hw (k1.append (steps_one _ rfl)) ((k3.mono (by simp)).trans (Keep.set _ _ _ (by simp)))
     ?_ (hr1.fl.sub hl) next
   refine (set_same ..).trans ?_
-  rw [cond_eq h hr1.fl hu, ← k2, ← hr1.get r w]
+  rw [cond_eq h hr1.fl (k4 ▸ hp) hu, ← k2, ← hr1.get r w]
   cases w <;> first | (cases hw; done) | rfl
 
 theorem bswap_sim {w : Width} {r : Reg64} {f live : Live} (hl : live.sub f = true) (hw : isWide w = true) {s : XData}

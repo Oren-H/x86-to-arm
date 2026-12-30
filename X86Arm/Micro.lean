@@ -16,7 +16,6 @@ namespace X86Arm
 open Kraken.AArch64 (XReg XRegOrXzr RegWidth MemWidth RegOrZr RegOrSp StatusFlags CondCode)
 
 abbrev AInstr := Kraken.AArch64.Instr
-abbrev ADir := Kraken.AArch64.Directive
 
 /-- The three-register operations without flags. -/
 inductive Alu | add | sub | and | orr | eor | mul | lslv | lsrv | asrv | udiv | rorv | sdiv

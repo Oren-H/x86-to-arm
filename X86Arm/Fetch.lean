@@ -19,6 +19,14 @@ structure FRel (f : Live) (x : Kraken.X64.StatusFlags) (y : Kraken.AArch64.Statu
   n : f.sf = true → y.n = x.sf
   v : f.of = true → y.v = x.of
 
+/-- Where the parity flag is live, `V` holds it. -/
+def PfRel (f : Live) (x : Kraken.X64.StatusFlags) (y : Kraken.AArch64.StatusFlags) : Prop := f.pf = true → y.v = x.pf
+
+theorem PfRel.sub {f g : Live} {x y} (h : PfRel f x y) (hs : g.sub f = true) : PfRel g x y := by
+  intro hg
+  simp only [Live.sub, hg, Bool.not_true, Bool.false_or, Bool.and_eq_true] at hs
+  exact h hs.2
+
 /-- **The relation**: registers, memory and the live flags agree. AArch64 has no direction flag, so it has to be clear,
 as the calling convention of x86-64 wants it at every call; no translated instruction sets it. -/
 structure Rel (f : Live) (s : XData) (a : AState) : Prop where
@@ -53,7 +61,7 @@ theorem gpr_scr (r : Reg64) : gpr r ∉ scr := by cases r <;> simp [gpr]
 theorem FRel.sub {f g : Live} {x y} (h : FRel f x y) (hs : g.sub f = true) : FRel g x y := by
   obtain ⟨h1, h2, h3, h4⟩ := h
   simp only [Live.sub, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at hs
-  obtain ⟨⟨⟨a, b⟩, c⟩, d⟩ := hs
+  obtain ⟨⟨⟨⟨a, b⟩, c⟩, d⟩, _⟩ := hs
   constructor <;> intro h <;> simp_all
 
 theorem Rel.keep {f s} {a b : AState} (h : Rel f s a) (hk : Keep scr a b) (hf : b.fl = a.fl) : Rel f s b :=

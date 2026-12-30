@@ -9,7 +9,11 @@ and results have the same meaning on both machines, bit by bit. No theorem speak
 (`X86Arm/Library.lean`) is what it has to fulfil.
 
 What is not here, and why:
-- `float`, `double`: `x86arm` does not translate them;
+- `sin`, `exp`, `log`, `pow` and most of `libm`: nobody promises the last bits of their results, and glibc has other ones on
+  the two machines. What is here is exact: it is rounded once, or not at all;
+- `lrint`, `lround`, `ilogb`: another answer on AArch64 for a number that has none; `isnan` and its kin: another number for
+  "true"; `fmin`, `fmax`, `fma`: another NaN or another zero;
+- `long double`: 80 bits on x86-64 and 128 on AArch64;
 - `stat`, `setjmp`, `fcntl`, `ioctl`, `signal`, `wchar_t`: other structures or other numbers on AArch64;
 - `atexit`, `signal`, `pthread_create` and others that take a function: the library would call translated code as if it
   were AArch64 code. `qsort` and `bsearch` have a way back.
@@ -17,7 +21,8 @@ What is not here, and why:
 
 namespace X86Arm.CLibrary
 
-/-- At most six arguments, integers or pointers, and a result of at most 128 bits. -/
+/-- At most six arguments that are integers or pointers and eight that are `float` or `double`, and a result of at most 128
+bits. -/
 def direct : List String := ("
   abort abs access aligned_alloc asctime asctime_r atoi atol atoll bcmp bcopy bzero calloc chdir chmod clearerr
   clearerr_unlocked clock clock_getres clock_gettime close creat creat64 ctime ctime_r div dup dup2 execv execve
@@ -40,6 +45,9 @@ def direct : List String := ("
   __isoc23_strtoul __isoc23_strtoull __memcpy_chk __memmove_chk __mempcpy_chk __memset_chk __modti3 __overflow
   __paritydi2 __popcountdi2 __pread_chk __read_chk __readlink_chk __realpath_chk __stpcpy_chk __stpncpy_chk
   __strcat_chk __strcpy_chk __strlcat_chk __strlcpy_chk __strncat_chk __strncpy_chk __udivmodti4 __udivti3 __uflow __umodti3
+  atof strtod strtof difftime drand48 lrand48 mrand48 srand48
+  floor floorf ceil ceilf trunc truncf round roundf rint rintf nearbyint nearbyintf fabs fabsf copysign copysignf
+  ldexp ldexpf scalbn scalbnf scalbln scalblnf frexp frexpf modf modff
   _exit fopen64 freopen64 fseeko64 ftello64 ftruncate64 truncate64 lseek64 mkstemp64 pread64 pwrite64 tmpfile64 __pread64_chk
   ".splitToList (·.isWhitespace)).filter (· != "")
 
@@ -63,6 +71,10 @@ def special : List (String × String) :=
   [("qsort", "x86_qsort"), ("bsearch", "x86_bsearch"), ("open", "x86_open"), ("open64", "x86_open"),
    ("__open_2", "x86_open"), ("__open64_2", "x86_open")]
 
+/-- Functions of one or two numbers for which there may be no answer: how many, and whether they are `double`. -/
+def math : List (String × Nat × Bool) :=
+  [("sqrt", 1, true), ("sqrtf", 1, false), ("fmod", 2, true), ("fmodf", 2, false)]
+
 /-- Variables of the library. -/
 def variables : List String :=
   ["stdin", "stdout", "stderr", "environ", "__environ", "optarg", "optind", "opterr", "optopt",
@@ -74,6 +86,8 @@ def adapters : Std.HashMap String (List String) := Id.run do
   let mut m : Std.HashMap String (List String) := {}
   for n in direct do m := m.insert n (load n ++ ["b x86_library"])
   for (n, f) in special do m := m.insert n (load f ++ ["b x86_library"])
+  for (n, k, double) in math do
+    m := m.insert n (load n ++ (if k == 1 then ["fmov d1, d0"] else []) ++ [if double then "b x86_math_d" else "b x86_math_s"])
   for (n, k) in variadic do
     m := m.insert n (load (withList n) ++ [s!"mov x17, #{k}", "b x86_variadic"])
     m := m.insert (withList n) (load (withList n) ++ [s!"mov x17, #{k}", "b x86_va_list"])

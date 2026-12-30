@@ -19,7 +19,7 @@ open Kraken (Directive Program Layout WellFormedLayout Sized Label Labels label!
 
 section
 variable {L : LabelLive} {p : List (Live × XDir)} {bs : List (List ADir)}
-variable [l : WellFormedLayout (Instr := AInstr) (Const := Kraken.AArch64.ConstExpr) bs.flatten]
+variable [l : WellFormedLayout (Instr := AIns) (Const := Kraken.AArch64.ConstExpr) bs.flatten]
 variable {Rd Wr : Nat → Prop} {Ex1 Ex2 : Std.Rco Int64 → Prop} {mid1 mid2 : Kraken.X64.MachineState → Prop}
 variable {l1 l2 : Labels}
 
@@ -28,7 +28,7 @@ theorem dir_next (h4 : Four bs.flatten) (h : trBlocks L p = some bs)
     (hl : LabAt L p bs l1 l2 (arm bs).toExecutable.labels) {m : Nat} {d : XDir} (hd : (prog p)[m]? = some d)
     (hlab : ∀ n, d ≠ .label n) (hne : ax p bs 1 m ≠ ax p bs 1 (m + 1))
     (hbytes : ∀ b, d = .byteArray b → b.size ≠ 0) (hword : ∀ n e, d = .word n e → n ≠ 0)
-    {s : XData} {t : AData} (hr : Rel (liveAt p m) s (abs t))
+    {s : XData} {t : VData} (hr : RelV (liveAt p m) s t)
     (x1 : One l1 Rd Wr Ex1 mid1 d (ax p bs 1 m) (ax p bs 1 (m + 1)) s)
     (x2 : One l2 Rd Wr Ex2 mid2 d (ax p bs 2 m) (ax p bs 2 (m + 1)) s) :
     Next Rd Wr p bs mid1 mid2 t (aa bs m) := by
@@ -41,14 +41,14 @@ theorem dir_next (h4 : Four bs.flatten) (h : trBlocks L p = some bs)
   · exact absurd rfl (hlab _)
   · rename_i c
     have : c.isEmpty = false := by simpa [ByteArray.isEmpty] using hbytes _ rfl
-    simp [One, Kraken.X64.Directive.interp, this, AllP] at x1
+    simp [One, dirInterp, this, AllP] at x1
   · rename_i n e
     have : (n == 0) = false := by simpa using hword _ _ rfl
-    simp [One, Kraken.X64.Directive.interp, this, AllP] at x1
+    simp [One, dirInterp, this, AllP] at x1
   · split at ht
     · rename_i a h1
       have : (ax p bs 1 m == ax p bs 1 (m + 1)) = false := by simpa using hne
-      simp [One, Kraken.X64.Directive.interp, h1.1, this, AllP] at x1
+      simp [One, dirInterp, h1.1, this, AllP] at x1
     · cases ht
   · split at ht
     · split at ht
@@ -77,26 +77,34 @@ theorem dir_next (h4 : Four bs.flatten) (h : trBlocks L p = some bs)
     · exact callInd_next hl h4 ht hb hr x1 x2
     · exact callInd_next hl h4 ht hb hr x1 x2
     · split at ht
-      · rename_i h1; cases ht; exact rep_next h4 (movs_round _) hlt h1 hb hr (fun p next jmp => movs_eq hr.df p next jmp) x1 x2
+      · rename_i h1; cases ht; exact rep_next h4 (movs_round _) hlt h1 hb hr (fun p next jmp => movs_eq hr.rel.df p next jmp) x1 x2
       · cases ht
     · split at ht
-      · rename_i h1; cases ht; exact rep_next h4 (stos_round _) hlt h1 hb hr (fun p next jmp => stos_eq hr.df p next jmp) x1 x2
+      · rename_i h1; cases ht; exact rep_next h4 (stos_round _) hlt h1 hb hr (fun p next jmp => stos_eq hr.rel.df p next jmp) x1 x2
       · cases ht
     · cases ht; exact ret_next hb hr x1 x2
     · simp only [Option.bind_eq_some_iff] at ht
       obtain ⟨c, h1, ht⟩ := ht
       split at ht
       · cases ht
-      · cases ht
-        exact op_next hl hlt hb h1 hr x1 x2
+      · rename_i h2
+        cases ht
+        simp only [Bool.or_eq_true, not_or, Bool.not_eq_true', Bool.not_eq_true, Bool.not_eq_false] at h2
+        exact op_next hl hlt hb h1 h2.2 hr x1 x2
+  · simp only [Option.bind_eq_some_iff] at ht
+    obtain ⟨c, h1, ht⟩ := ht
+    split at ht
+    · cases ht
+    · cases ht
+      exact fp_next hl hlt hb h1 hr x1 x2
   · cases ht
 
 /-- **States that belong together**: the x86-64 state has `post1` and is in the run `E2`, or has `post2` and is in the
 run `E1`. -/
 def Match (p : List (Live × XDir)) (bs : List (List ADir))
-    [WellFormedLayout (Instr := AInstr) (Const := Kraken.AArch64.ConstExpr) bs.flatten]
-    (post1 post2 E1 E2 : Kraken.X64.MachineState → Prop) (t : Kraken.AArch64.MachineState) : Prop :=
-  ∃ g s v1 v2, At p bs g v1 v2 t.pc ∧ Rel g s (abs t.data) ∧
+    [WellFormedLayout (Instr := AIns) (Const := Kraken.AArch64.ConstExpr) bs.flatten]
+    (post1 post2 E1 E2 : Kraken.X64.MachineState → Prop) (t : Kraken.MachineState VData) : Prop :=
+  ∃ g s v1 v2, At p bs g v1 v2 t.pc ∧ RelV g s t.data ∧
     (post1 ⟨s, v1⟩ ∧ E2 ⟨s, v2⟩ ∨ post2 ⟨s, v2⟩ ∧ E1 ⟨s, v1⟩)
 
 theorem ax_inj (h4 : Four bs.flatten) (h : trBlocks L p = some bs) (h0 : headLive p = .none) {c c' : Nat} (hc : c ≤ 2)
@@ -120,7 +128,7 @@ theorem step_next (h4 : Four bs.flatten) (h : trBlocks L p = some bs) (h0 : head
     {s : XData} {v1 v2 v3 : Int64} (h1 : letI := placeWf h4 h h0 1 (by omega);
       stepX Rd Wr Ex1 (prog p).toExecutable ⟨s, v1⟩ mid1)
     (h2 : letI := placeWf h4 h h0 2 (by omega); stepX Rd Wr Ex2 (prog p).toExecutable ⟨s, v2⟩ mid2)
-    {g : Live} {t : AData} (ha : At p bs g v1 v2 v3) (hr : Rel g s (abs t)) :
+    {g : Live} {t : VData} (ha : At p bs g v1 v2 v3) (hr : RelV g s t) :
     (letI := placeWf h4 h h0 1 (by omega); ZeroSizePrefix ((prog p).toExecutable.directivesAtAddress v1) []) ∨
     (letI := placeWf h4 h h0 2 (by omega); ZeroSizePrefix ((prog p).toExecutable.directivesAtAddress v2) []) ∨
     Next Rd Wr p bs mid1 mid2 t v3 := by
@@ -184,7 +192,7 @@ theorem runs (h4 : Four bs.flatten) (h : trBlocks L p = some bs) (h0 : headLive 
     (r1 : letI := placeWf h4 h h0 1 (by omega); Eventually (stepX Rd Wr Ex1 (prog p).toExecutable) post1 x)
     {v2 v3 : Int64} (r2 : letI := placeWf h4 h h0 2 (by omega);
       Eventually (stepX Rd Wr Ex2 (prog p).toExecutable) post2 ⟨x.data, v2⟩)
-    {g : Live} {t : AData} (ha : At p bs g x.pc v2 v3) (hr : Rel g x.data (abs t)) :
+    {g : Live} {t : VData} (ha : At p bs g x.pc v2 v3) (hr : RelV g x.data t) :
     RunA Rd Wr bs (Match p bs post1 post2
       (letI := placeWf h4 h h0 1 (by omega); Eventually (stepX Rd Wr Ex1 (prog p).toExecutable) post1)
       (letI := placeWf h4 h h0 2 (by omega); Eventually (stepX Rd Wr Ex2 (prog p).toExecutable) post2)) ⟨t, v3⟩ := by
@@ -210,15 +218,15 @@ end
 /-- The AArch64 state `t` belongs to the x86-64 state `s`, with `v1` and `v2` as its program counters in the two
 placements, and `s` has `post1` or `post2`: the registers, the memory and the flags in `g` agree, and the program
 counters agree or, where a flag is live, lie inside the program. -/
-structure Shows (q : AProg) [Layout q] (post1 post2 : Kraken.X64.MachineState → Prop) (t : Kraken.AArch64.MachineState)
+structure Shows (q : AProg) [Layout q] (post1 post2 : Kraken.X64.MachineState → Prop) (t : Kraken.MachineState VData)
     (g : Live) (s : XData) (v1 v2 : Int64) : Prop where
-  rel : Rel g s (abs t.data)
+  rel : RelV g s t.data
   post : post1 ⟨s, v1⟩ ∨ post2 ⟨s, v2⟩
   pc : v1 = t.pc ∧ v2 = t.pc ∨ g ≠ .none ∧ Inside q v1 ∧ Inside q v2 ∧ Inside q t.pc
 
 section
 variable {L : LabelLive} {p : List (Live × XDir)} {bs : List (List ADir)}
-variable [l : WellFormedLayout (Instr := AInstr) (Const := Kraken.AArch64.ConstExpr) bs.flatten]
+variable [l : WellFormedLayout (Instr := AIns) (Const := Kraken.AArch64.ConstExpr) bs.flatten]
 
 omit l in
 theorem block_first {L : LabelLive} {f f' : Live} {i} {b : List ADir} (h : trDir L f f' (.instr i) = some b) :
@@ -325,7 +333,7 @@ theorem outside_step (h4 : Four bs.flatten) (h : trBlocks L p = some bs) (h0 : h
         have e2 := place_size h4 h hc km
         omega
       unfold trDir at ht
-      split at ht <;> simp_all [Kraken.X64.Directive.interp, AllP]
+      split at ht <;> simp_all [dirInterp, AllP]
   · have hi := live_inside h4 h (Nat.le_of_lt lm) hf
     rcases show c = 0 ∨ c = 1 ∨ c = 2 by omega with rfl | rfl | rfl
     · exact ho (em' ▸ by
@@ -342,8 +350,8 @@ theorem runs_return (h4 : Four bs.flatten) (h : trBlocks L p = some bs) (h0 : he
       Eventually (stepX Rd Wr Ex1 (prog p).toExecutable) (fun x => x.pc = ra ∧ Q1 x.data) ⟨s, v1⟩)
     (r2 : letI := placeWf h4 h h0 2 (by omega);
       Eventually (stepX Rd Wr Ex2 (prog p).toExecutable) (fun x => x.pc = ra ∧ Q2 x.data) ⟨s, v2⟩)
-    {g : Live} {t : AData} (ha : At p bs g v1 v2 v3) (hr : Rel g s (abs t)) :
-    RunA Rd Wr bs (fun t' => t'.pc = ra ∧ ∃ s', Rel .none s' (abs t'.data) ∧ Q1 s' ∧ Q2 s') ⟨t, v3⟩ := by
+    {g : Live} {t : VData} (ha : At p bs g v1 v2 v3) (hr : RelV g s t) :
+    RunA Rd Wr bs (fun t' => t'.pc = ra ∧ ∃ s', RelV .none s' t'.data ∧ Q1 s' ∧ Q2 s') ⟨t, v3⟩ := by
   refine eventually_weaken _ _ _ _ ?_ (runs h4 h h0 r1 r2 ha hr)
   intro t' hm
   obtain ⟨g', s', w1, w2, ha', hr', hp'⟩ := hm
@@ -359,15 +367,19 @@ theorem runs_return (h4 : Four bs.flatten) (h : trBlocks L p = some bs) (h0 : he
         rcases hw with rfl | rfl <;> exact ⟨rfl, rfl, rfl⟩
       · obtain ⟨i1, i2, _⟩ := live_inside h4 h hk hf
         exact absurd (hw.elim (fun e => e ▸ i1) (fun e => e ▸ i2)) ho
+  have stay (c : Nat) (hc : c ≤ 2) {Ex} {post : Kraken.X64.MachineState → Prop}
+      (e : letI := placeWf h4 h h0 c hc; Eventually (stepX Rd Wr Ex (prog p).toExecutable) post ⟨s', ra⟩) : post ⟨s', ra⟩ :=
+    @stay_post _ _ _ (letI := placeWf h4 h h0 c hc; (prog p).toExecutable) s' ra
+      (fun _ hs => outside_step h4 h h0 hc ho hs) post e
   rcases hp' with ⟨⟨e, q1⟩, e2⟩ | ⟨⟨e, q2⟩, e1⟩
   · obtain ⟨_, k2, k3⟩ := key (.inl e)
     subst k2
     exact ⟨k3, s', hr'.weaken (sub_none _), q1,
-      (letI := placeWf h4 h h0 2 (by omega); stay_post (fun _ => outside_step h4 h h0 (by omega) ho) e2).2⟩
+      (stay 2 (by omega) e2).2⟩
   · obtain ⟨k1, _, k3⟩ := key (.inr e)
     subst k1
     exact ⟨k3, s', hr'.weaken (sub_none _),
-      (letI := placeWf h4 h h0 1 (by omega); stay_post (fun _ => outside_step h4 h h0 (by omega) ho) e1).2, q2⟩
+      (stay 1 (by omega) e1).2, q2⟩
 
 end
 
@@ -382,7 +394,7 @@ theorem translate_sound {L : LabelLive} {p : List (Live × XDir)} {q : AProg} (h
       -- the data of the x86-64 program is in memory wherever that of the AArch64 program is
       (∀ m, DataA q m → (letI := P1; DataX (prog p) m) ∧ (letI := P2; DataX (prog p) m)) ∧
       ∀ (Rd Wr : Nat → Prop) (Ex1 Ex2 : Std.Rco Int64 → Prop) (post1 post2 : Kraken.X64.MachineState → Prop)
-        (n : Label) (s : XData) (t : AData), L n = some .none → Rel .none s (abs t) →
+        (n : Label) (s : XData) (t : VData), L n = some .none → RelV .none s t →
         (letI := P1; Eventually (stepX Rd Wr Ex1 (prog p).toExecutable) post1
           ⟨s, @Labels.label! (prog p).toExecutable.labels n⟩) →
         (letI := P2; Eventually (stepX Rd Wr Ex2 (prog p).toExecutable) post2
@@ -424,13 +436,13 @@ theorem translate_returns {L : LabelLive} {p : List (Live × XDir)} {q : AProg} 
       -- the data of the x86-64 program is in memory wherever that of the AArch64 program is
       (∀ m, DataA q m → (letI := P1; DataX (prog p) m) ∧ (letI := P2; DataX (prog p) m)) ∧
       ∀ (Rd Wr : Nat → Prop) (Ex1 Ex2 : Std.Rco Int64 → Prop) (Q : XData → Prop) (ra : Int64) (n : Label) (s : XData)
-        (t : AData), L n = some .none → Rel .none s (abs t) → ¬ Inside q ra →
+        (t : VData), L n = some .none → RelV .none s t → ¬ Inside q ra →
         (letI := P1; Eventually (stepX Rd Wr Ex1 (prog p).toExecutable) (fun s' => s'.pc = ra ∧ Q s'.data)
           ⟨s, @Labels.label! (prog p).toExecutable.labels n⟩) →
         (letI := P2; Eventually (stepX Rd Wr Ex2 (prog p).toExecutable) (fun s' => s'.pc = ra ∧ Q s'.data)
           ⟨s, @Labels.label! (prog p).toExecutable.labels n⟩) →
         Eventually (stepA Rd Wr (ExecIn q) q.toExecutable)
-          (fun t' => t'.pc = ra ∧ ∃ s', Rel .none s' (abs t'.data) ∧ Q s')
+          (fun t' => t'.pc = ra ∧ ∃ s', RelV .none s' t'.data ∧ Q s')
           ⟨t, @Labels.label! q.toExecutable.labels n⟩ := by
   obtain ⟨P1, P2, hl, hd, hs⟩ := translate_sound h h4
   refine ⟨P1, P2, hl, hd, fun Rd Wr Ex1 Ex2 Q ra n s t hn hr ho r1 r2 =>

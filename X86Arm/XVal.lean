@@ -14,7 +14,6 @@ namespace X86Arm
 open Kraken (Labels label!)
 open Kraken.X64
 
-abbrev XData := Kraken.X64.MachineData
 
 /-- All instructions have 64-bit addresses. -/
 @[reducible] def addr64 : AddressSize := ⟨.W64⟩

@@ -31,21 +31,21 @@ def translateProgram (live : Nat → Live) (L : LabelLive) (entries : List Label
 with four bytes for each instruction. Then there are two placements of `p` such that, for every entry `n`: if `p`, called
 at `n` in either placement, gets to the return address `ra` with `Q` of its registers and memory, on every path, without
 a fault and with no access of memory outside `Rd` and `Wr`, then so does `q`, called at `n` with the same registers and
-memory (`Rel`), and it runs nothing but its own instructions.
+memory (`RelV`), and it runs nothing but its own instructions.
 
 The memory is one for both. The data of `p`, for which a proof about `p` will ask, is in it when the data of `q` is: a
 table of differences of labels holds the same numbers in both (`DataX`, `DataA` in `X86Arm/Indirect.lean`). -/
 theorem translateProgram_returns {live : Nat → Live} {L : LabelLive} {entries : List Label} {p : XProg} {q : AProg}
     (h : translateProgram live L entries p = some q) [l : WellFormedLayout q] (h4 : Four q) :
     ∃ P1 P2 : WellFormedLayout p, (∀ m, DataA q m → (letI := P1; DataX p m) ∧ (letI := P2; DataX p m)) ∧ ∀ n ∈ entries,
-      ∀ (Rd Wr : Nat → Prop) (Ex1 Ex2 : Std.Rco Int64 → Prop) (Q : XData → Prop) (ra : Int64) (s : XData) (t : AData),
-        Rel .none s (abs t) → ¬ Inside q ra →
+      ∀ (Rd Wr : Nat → Prop) (Ex1 Ex2 : Std.Rco Int64 → Prop) (Q : XData → Prop) (ra : Int64) (s : XData) (t : VData),
+        RelV .none s t → ¬ Inside q ra →
         (letI := P1; Eventually (stepX Rd Wr Ex1 p.toExecutable) (fun s' => s'.pc = ra ∧ Q s'.data)
           ⟨s, @Labels.label! p.toExecutable.labels n⟩) →
         (letI := P2; Eventually (stepX Rd Wr Ex2 p.toExecutable) (fun s' => s'.pc = ra ∧ Q s'.data)
           ⟨s, @Labels.label! p.toExecutable.labels n⟩) →
         Eventually (stepA Rd Wr (ExecIn q) q.toExecutable)
-          (fun t' => t'.pc = ra ∧ ∃ s', Rel .none s' (abs t'.data) ∧ Q s')
+          (fun t' => t'.pc = ra ∧ ∃ s', RelV .none s' t'.data ∧ Q s')
           ⟨t, @Labels.label! q.toExecutable.labels n⟩ := by
   unfold translateProgram at h
   split at h

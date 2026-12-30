@@ -1,4 +1,5 @@
 import X86Arm.Annotate
+import X86Arm.FloatText
 import X86Arm.Library
 import X86Arm.CLibrary
 import Kraken.X64.Parser
@@ -39,11 +40,6 @@ def Src.fail {α} (s : Src) (m : String) : IO α := throw (.userError s!"{s.file
 /-- The four sections, in the order in which the program has them. -/
 inductive Sec | text | rodata | data | bss
   deriving DecidableEq, Inhabited
-
-/-- A directive, or the text of an instruction that is not parsed yet. -/
-inductive Item
-  | dir (d : XDir)
-  | ins (s : String)
 
 structure Input where
   text : Array (Src × Item) := #[]
@@ -237,10 +233,15 @@ def readFile (file : String) (init : Input) : IO Input := do
         else if l == "cwtd" then out := { out with text := out.text ++ (opDirs cwtd).toArray.map fun d => (s, .dir d) }
         else if l == "cqto" then out := { out with text := out.text ++ (opDirs cqto).toArray.map fun d => (s, .dir d) }
         else if l == "leave" then
-          out := { out with text := out.text ++ #["movq %rbp, %rsp", "popq %rbp"].map fun i => (s, .ins i) }
-        else
-          let some i := instruction l | s.fail "this jump or call is not supported"
-          out := out.push (s, .ins i) .text
+          out := { out with text := out.text ++ #["movq %rbp, %rsp", "popq %rbp"].map fun i => (s, .plain i) }
+        else match floatItem l with
+          | some (.ins t f) =>
+            if t.contains '@' then s.fail "this address is not supported"
+            out := out.push (s, .ins (labelFirst t) f) .text
+          | some i => out := out.push (s, i) .text
+          | none =>
+            let some i := instruction l | s.fail "this jump or call is not supported"
+            out := out.push (s, .plain i) .text
       | _ => s.fail "an instruction outside .text"
       continue
     if [".file", ".ident", ".type", ".size"].contains w || w.startsWith ".cfi_" then continue
@@ -292,8 +293,8 @@ def readFile (file : String) (init : Input) : IO Input := do
 
 /-- Kraken's parser on the instructions, in parts: its recursion is as deep as its text is long. -/
 def parse (items : Array (Src × Item)) : IO (Array (Src × XDir)) := do
-  let ins := items.filterMap fun (s, i) => match i with | .ins t => some (s, t) | .dir _ => none
-  let mut ds : Array XDir := #[]
+  let ins := items.filterMap fun (s, i) => match i with | .ins t _ => some (s, t) | .dir _ => none
+  let mut ds : Array Kraken.X64.Directive := #[]
   for k in [0:(ins.size + 999) / 1000] do
     let part := ins.extract (1000 * k) (1000 * (k + 1))
     let r ← (Kraken.X64.Parser.parse ("\n".intercalate (part.map (·.2)).toList)).toBaseIO
@@ -310,11 +311,27 @@ def parse (items : Array (Src × Item)) : IO (Array (Src × XDir)) := do
   for (s, i) in items do
     match i with
     | .dir d => out := out.push (s, d)
-    | .ins _ =>
+    | .ins _ f =>
       let some d := ds[k]? | s.fail "lost by the parser"
+      let some d := f d | s.fail "this instruction is not known"
       out := out.push (s, d)
       k := k + 1
   return out
+
+/-- The labels that a directive uses. -/
+def usedLabels : XDir → List String
+  | .instr (.base i) => i.usedLabels
+  | .instr (.fp i) =>
+    match i with
+    | .sel _ _ _ _ o | .logic _ _ o | .bin _ _ _ _ o | .sqrt _ _ _ o | .comi _ _ o | .convert _ _ o | .toInt _ _ _ _ o =>
+      match o with
+      | .reg _ => []
+      | .mem a => a.usedLabels
+    | .store _ _ _ a _ => a.usedLabels
+    | .ofInt _ _ o => o.usedLabels
+    | .ofGpr .. | .toGpr .. | .signs .. => []
+  | .word _ e => e.usedLabels
+  | _ => []
 
 /-! ## The labels of several files
 
@@ -342,7 +359,7 @@ def definitions (globals : Array (String × String)) (ds : Array (Src × XDir)) 
   let mut defs : Defs := {}
   let mut taken : Std.HashSet String := .ofArray (globals.map (·.2))
   for (s, d) in ds do
-    for l in d.usedLabels do taken := taken.insert l
+    for l in usedLabels d do taken := taken.insert l
     if let .label l := d then
       let g := globl.contains (s.file, l)
       let others := defs.getD l []
@@ -445,15 +462,33 @@ def renameOp {w : Width} (r : String → String) : Operation w → Operation w
   | .tzcnt d x => .tzcnt d (renameRm r x)
   | o => o
 
+/-- The same for floating point. -/
+def renameFp (r : String → String) : XFp → XFp
+  | .sel f n al d o => .sel f n al d (src o)
+  | .store n al hi a x => .store n al hi (renameAddr r a) x
+  | .logic op d o => .logic op d (src o)
+  | .bin op p full d o => .bin op p full d (src o)
+  | .sqrt p full d o => .sqrt p full d (src o)
+  | .comi p a o => .comi p a (src o)
+  | .convert p d o => .convert p d (src o)
+  | .ofInt p d o => .ofInt p d (renameRm r o)
+  | .toInt p k w d o => .toInt p k w d (src o)
+  | i => i
+where
+  src : VSrc → VSrc
+    | .mem a => .mem (renameAddr r a)
+    | x => x
+
 def renameDir (r : String → String) : XDir → XDir
-  | .instr (.regular a w o) => .instr (.regular a w (renameOp r o))
+  | .instr (.base (.regular a w o)) => .instr (.base (.regular a w (renameOp r o)))
+  | .instr (.fp i) => .instr (.fp (renameFp r i))
   | .word b c => .word b (renameConst r c)
   | d => d
 end
 
 /-- Does the directive call the function `f`, jump to it or take its address, and nothing else with it? -/
 def takesFunction (f : String) : XDir → Bool
-  | .instr (.regular _ _ op) =>
+  | .instr (.base (.regular _ _ op)) =>
     match op with
     | .call (.rel (.sub (.label l) .after_current_instruction)) | .jmp (.rel (.sub (.label l) .after_current_instruction))
     | .jcc _ l => l == f
@@ -467,12 +502,12 @@ back has to lead to the original. -/
 def bindLabels (defs : Defs) : Src × XDir → IO (Src × XDir)
   | (s, .label l) => return (s, .label (← meant defs s l))
   | (s, d) => do
-    let old := d.usedLabels
+    let old := usedLabels d
     let new ← old.mapM (meant defs s)
     if new == old then return (s, d)
     let change (a b : List String) (l : String) := ((a.zip b).lookup l).getD l
     let d' := renameDir (change old new) d
-    if d'.usedLabels != new || renameDir (change new old) d' != d then s.fail "a label cannot be renamed here"
+    if usedLabels d' != new || renameDir (change new old) d' != d then s.fail "a label cannot be renamed here"
     for (l, n) in old.zip new do
       if !defs.contains l && n != l && !takesFunction n d' then s.fail s!"{l} is a function, and this is no call of it"
     return (s, d')
@@ -483,13 +518,20 @@ def bindLabels (defs : Defs) : Src × XDir → IO (Src × XDir)
 def away (d : Int64) : String := if d < 0 then s!".-{d.toInt.natAbs}" else s!".+{d}"
 
 def showDir : ADir → String
-  | .instr ⟨.W64, .ADR r (.int64 d)⟩ => s!"    adr {Kraken.AArch64.Print.regOrZr r}, {away d}"
-  | .instr ⟨.W64, .CBZ r (.int64 d)⟩ => s!"    cbz {Kraken.AArch64.Print.regOrZr r}, {away d}"
-  | .instr ⟨.W64, .CBNZ r (.int64 d)⟩ => s!"    cbnz {Kraken.AArch64.Print.regOrZr r}, {away d}"
+  | .instr (.base ⟨.W64, .ADR r (.int64 d)⟩) => s!"    adr {Kraken.AArch64.Print.regOrZr r}, {away d}"
+  | .instr (.base ⟨.W64, .CBZ r (.int64 d)⟩) => s!"    cbz {Kraken.AArch64.Print.regOrZr r}, {away d}"
+  | .instr (.base ⟨.W64, .CBNZ r (.int64 d)⟩) => s!"    cbnz {Kraken.AArch64.Print.regOrZr r}, {away d}"
   | .label l => s!"{l}:"
   | .align a none => s!"    .balign {a}"
-  | .byteArray b => if b.data.all (· == 0) then s!"    .zero {b.size}" else "    " ++ toString (.byteArray b : ADir)
-  | d => "    " ++ toString d
+  | .byteArray b => if b.data.all (· == 0) then s!"    .zero {b.size}" else "    " ++ toString (.byteArray b : Kraken.AArch64.Directive)
+  | .instr (.base i) => "    " ++ toString i
+  | .instr (.vec i) => "    " ++ showV i
+  | .word b e => base (.word b e)
+  | .align a f => base (.align a f)
+  | .nop b => base (.nop b)
+  | .nops b => base (.nops b)
+where
+  base (d : Kraken.AArch64.Directive) : String := "    " ++ toString d
 
 def showPart (head : Array String) (kind : String) (globals : Array String) (ds : List ADir) : Array String :=
   ds.foldl (init := head) fun out d =>
@@ -513,7 +555,7 @@ def translateFiles (files : List String) : IO (Array String) := do
   let p := all.map (·.2)
   let definedLabels : Std.HashSet String := .ofArray (p.filterMap fun d => match d with | .label l => some l | _ => none)
   -- what the library defines: no flag is live there
-  let outside := (Std.HashSet.ofArray (p.flatMap fun d => d.usedLabels.toArray)).toArray.filter fun l =>
+  let outside := (Std.HashSet.ofArray (p.flatMap fun d => (usedLabels d).toArray)).toArray.filter fun l =>
     !(definedLabels.contains l)
   let functions := CLibrary.adapters.toArray.filter fun (n, _) => outside.contains (CLibrary.label n)
   let (live, labels) := analyse p (.ofList (outside.toList.map (·, .none)))
