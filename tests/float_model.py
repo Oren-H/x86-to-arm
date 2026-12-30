@@ -5,10 +5,12 @@ them made of numbers at the edges. tests/FloatModel.lean computes what the seman
 the AArch64 processor is qemu unless RUN_ARM (an empty one on an AArch64 machine) says otherwise.
 
 CC_X86, CC_ARM, RUN_X86 and RUN_ARM are as in run.py."""
-import concurrent.futures, os, pathlib, random, struct, subprocess, sys, tempfile
+import concurrent.futures, os, pathlib, random, shutil, struct, subprocess, sys, tempfile
 
 here = pathlib.Path(__file__).resolve().parent
 env = os.environ.get
+if not shutil.which("lake"):
+    os.environ["PATH"] = f"{pathlib.Path.home()}/.elan/bin:{os.environ['PATH']}"
 CC = {"x86": env("CC_X86", "x86_64-linux-gnu-gcc"), "arm": env("CC_ARM", "aarch64-linux-gnu-gcc")}
 RUN = {"x86": env("RUN_X86", "").split(), "arm": env("RUN_ARM", "qemu-aarch64").split()}
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 400

@@ -68,6 +68,7 @@ int main(void) {
   say("%f %5.2f %-12.3e| %g %a %+.0f %s %d %c %08.3f %E %G", 1.0 / 3, -2.345, 12345.678, 1e-5, 0.1, 2.5, "text", 42, 'x', 3.14159, 1e100, 1e-300);
   say("%d %f %d %f %d %f %d %f %d %f %d %f %f %f %f %f %f", 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5);
   say("%*.*f %f %f %f %f", 12, 3, M_PI, INFINITY, -INFINITY, sqrt(-1.0), fmod(1, 0));
+  printf("%g %d %g %g %g %g %g %s %g %g %g %d\n", sum, 1, sum + 1, sum + 2, sum + 3, sum + 4, sum + 5, "six", sum + 6, sum + 7, sum + 8, 2);
   static const char *const text[] = {"3.25", "-1e-310", "0x1.8p3", "1e400", "  +7.5rest", "nan", "-inf", "none", "0.1", "123456789012345678901234567890", "2.2250738585072011e-308"};
   for (unsigned i = 0; i < sizeof text / sizeof *text; i++) {
     char *end, *endf;

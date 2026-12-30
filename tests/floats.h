@@ -253,6 +253,7 @@
   X(cvtsi2sd_all) \
   X(fmoves) \
   X(fstores) \
+  X(fclobber) \
   X(frep_stosl) \
   X(frep_stosq) \
   X(frep_movsl) \

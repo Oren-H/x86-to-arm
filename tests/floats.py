@@ -77,6 +77,8 @@ function("fstores", """movups (%rsp), %xmm3; movups 16(%rsp), %xmm12; movups %xm
   movlpd 3(%rsp), %xmm3; movhpd 5(%rsp), %xmm12; movlps 7(%rsp), %xmm12; movhps 1(%rsp), %xmm3; movss 9(%rsp), %xmm4; movsd 1(%rsp), %xmm5; movd 6(%rsp), %xmm6
   movq 3(%rsp), %xmm7; movups %xmm4, 16(%rsp); xorpd %xmm5, %xmm3; subpd %xmm6, %xmm3; xorps %xmm7, %xmm12""".replace("\n", ";").split(";") + mix +
   "xorq 16(%rsp), %rax; xorq 24(%rsp), %rax; movups %xmm3, 32(%rsp); movups %xmm12, 48(%rsp); rolq $5, %rax".split(";") + [l.replace("movq 32(%rsp), %rax", "xorq 32(%rsp), %rax") for l in mix])
+# writes all registers, for the driver
+function("fclobber", [f"movq %rdi, %xmm{i}" for i in range(16)] + ["movq %xmm15, %rax"])
 # a comparison lives over `rep`, also with a count of 0
 for o in "stosl", "stosq", "movsl", "movsq":
     function("frep_" + o, ["movq %rdi, %xmm3", "movq %rsi, %xmm4", "movq $0, 32(%rsp)", "movups 8(%rsp), %xmm5", "movups %xmm5, 40(%rsp)", "movups %xmm5, 56(%rsp)",

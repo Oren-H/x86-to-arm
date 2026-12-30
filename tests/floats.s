@@ -10175,6 +10175,35 @@ fstores:
     addq $88, %rsp
     ret
 
+.globl fclobber
+fclobber:
+    subq $88, %rsp
+    movq %rdi, (%rsp)
+    movq %rsi, 8(%rsp)
+    movq %rdx, 16(%rsp)
+    movq %rcx, 24(%rsp)
+    movq $5, %r10
+    leaq 160(%rsp), %r11
+    movq %rdi, %xmm0
+    movq %rdi, %xmm1
+    movq %rdi, %xmm2
+    movq %rdi, %xmm3
+    movq %rdi, %xmm4
+    movq %rdi, %xmm5
+    movq %rdi, %xmm6
+    movq %rdi, %xmm7
+    movq %rdi, %xmm8
+    movq %rdi, %xmm9
+    movq %rdi, %xmm10
+    movq %rdi, %xmm11
+    movq %rdi, %xmm12
+    movq %rdi, %xmm13
+    movq %rdi, %xmm14
+    movq %rdi, %xmm15
+    movq %xmm15, %rax
+    addq $88, %rsp
+    ret
+
 .globl frep_stosl
 frep_stosl:
     subq $88, %rsp

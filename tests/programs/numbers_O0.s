@@ -588,17 +588,22 @@ math:
 	.string	"%d %f %d %f %d %f %d %f %d %f %d %f %f %f %f %f %f"
 .LC45:
 	.string	"%*.*f %f %f %f %f"
-.LC46:
+.LC53:
+	.string	"six"
+	.align 8
+.LC54:
+	.string	"%g %d %g %g %g %g %g %s %g %g %g %d\n"
+.LC55:
 	.string	"%s: %llx %d %x %d %llx\n"
-.LC47:
+.LC56:
 	.string	"%lf,%lf;%d"
-.LC48:
+.LC57:
 	.string	"1.5,2.5e3;17"
-.LC49:
+.LC58:
 	.string	"%d %g %g %d\n"
-.LC50:
+.LC59:
 	.string	"%.17g %.17g %ld\n"
-.LC51:
+.LC60:
 	.string	"%f %f\n"
 	.text
 	.globl	main
@@ -855,6 +860,50 @@ main:
 	movq	%rax, %rdi
 	movl	$5, %eax
 	call	say
+	movsd	-40(%rbp), %xmm1
+	movsd	.LC46(%rip), %xmm0
+	addsd	%xmm1, %xmm0
+	movsd	-40(%rbp), %xmm2
+	movsd	.LC47(%rip), %xmm1
+	movapd	%xmm2, %xmm7
+	addsd	%xmm1, %xmm7
+	movsd	-40(%rbp), %xmm2
+	movsd	.LC48(%rip), %xmm1
+	movapd	%xmm2, %xmm6
+	addsd	%xmm1, %xmm6
+	movsd	-40(%rbp), %xmm2
+	movsd	.LC49(%rip), %xmm1
+	movapd	%xmm2, %xmm5
+	addsd	%xmm1, %xmm5
+	movsd	-40(%rbp), %xmm2
+	movsd	.LC50(%rip), %xmm1
+	movapd	%xmm2, %xmm4
+	addsd	%xmm1, %xmm4
+	movsd	-40(%rbp), %xmm2
+	movsd	.LC51(%rip), %xmm1
+	movapd	%xmm2, %xmm3
+	addsd	%xmm1, %xmm3
+	movsd	-40(%rbp), %xmm2
+	movsd	.LC52(%rip), %xmm1
+	addsd	%xmm1, %xmm2
+	movapd	%xmm2, %xmm8
+	movsd	-40(%rbp), %xmm2
+	movsd	.LC40(%rip), %xmm1
+	addsd	%xmm2, %xmm1
+	movq	-40(%rbp), %rax
+	subq	$8, %rsp
+	leaq	-8(%rsp), %rsp
+	movsd	%xmm0, (%rsp)
+	movl	$2, %ecx
+	leaq	.LC53(%rip), %rdx
+	movapd	%xmm8, %xmm2
+	movl	$1, %esi
+	movq	%rax, %xmm0
+	leaq	.LC54(%rip), %rax
+	movq	%rax, %rdi
+	movl	$8, %eax
+	call	printf@PLT
+	addq	$16, %rsp
 	movl	$0, -60(%rbp)
 	jmp	.L39
 .L40:
@@ -920,7 +969,7 @@ main:
 	movl	%r12d, %r8d
 	movl	%r13d, %ecx
 	movq	%rax, %rsi
-	leaq	.LC46(%rip), %rax
+	leaq	.LC55(%rip), %rax
 	movq	%rax, %rdi
 	movl	$0, %eax
 	call	printf@PLT
@@ -935,9 +984,9 @@ main:
 	movq	%rcx, %r8
 	movq	%rdx, %rcx
 	movq	%rax, %rdx
-	leaq	.LC47(%rip), %rax
+	leaq	.LC56(%rip), %rax
 	movq	%rax, %rsi
-	leaq	.LC48(%rip), %rax
+	leaq	.LC57(%rip), %rax
 	movq	%rax, %rdi
 	movl	$0, %eax
 	call	__isoc99_sscanf@PLT
@@ -949,7 +998,7 @@ main:
 	movapd	%xmm0, %xmm1
 	movq	%rcx, %xmm0
 	movl	%eax, %esi
-	leaq	.LC49(%rip), %rax
+	leaq	.LC58(%rip), %rax
 	movq	%rax, %rdi
 	movl	$2, %eax
 	call	printf@PLT
@@ -964,7 +1013,7 @@ main:
 	movq	%r12, %rsi
 	movq	%rbx, %xmm1
 	movq	%rax, %xmm0
-	leaq	.LC50(%rip), %rax
+	leaq	.LC59(%rip), %rax
 	movq	%rax, %rdi
 	movl	$2, %eax
 	call	printf@PLT
@@ -984,13 +1033,13 @@ main:
 	movq	%xmm0, %rax
 	movsd	-504(%rbp), %xmm1
 	movq	%rax, %xmm0
-	leaq	.LC51(%rip), %rax
+	leaq	.LC60(%rip), %rax
 	movq	%rax, %rdi
 	movl	$2, %eax
 	call	printf@PLT
 	call	math
 	movsd	-40(%rbp), %xmm0
-	movsd	.LC52(%rip), %xmm1
+	movsd	.LC61(%rip), %xmm1
 	divsd	%xmm1, %xmm0
 	cvttsd2sil	%xmm0, %eax
 	leaq	-32(%rbp), %rsp
@@ -1050,45 +1099,45 @@ edgef.1:
 	.long	2141192192
 	.long	1258291199
 	.long	1036831949
-.LC53:
+.LC62:
 	.string	"3.25"
-.LC54:
+.LC63:
 	.string	"-1e-310"
-.LC55:
+.LC64:
 	.string	"0x1.8p3"
-.LC56:
+.LC65:
 	.string	"1e400"
-.LC57:
+.LC66:
 	.string	"  +7.5rest"
-.LC58:
+.LC67:
 	.string	"nan"
-.LC59:
+.LC68:
 	.string	"-inf"
-.LC60:
+.LC69:
 	.string	"none"
-.LC61:
+.LC70:
 	.string	"0.1"
 	.align 8
-.LC62:
+.LC71:
 	.string	"123456789012345678901234567890"
-.LC63:
+.LC72:
 	.string	"2.2250738585072011e-308"
 	.section	.data.rel.ro.local,"aw"
 	.align 32
 	.type	text.0, @object
 	.size	text.0, 88
 text.0:
-	.quad	.LC53
-	.quad	.LC54
-	.quad	.LC55
-	.quad	.LC56
-	.quad	.LC57
-	.quad	.LC58
-	.quad	.LC59
-	.quad	.LC60
-	.quad	.LC61
 	.quad	.LC62
 	.quad	.LC63
+	.quad	.LC64
+	.quad	.LC65
+	.quad	.LC66
+	.quad	.LC67
+	.quad	.LC68
+	.quad	.LC69
+	.quad	.LC70
+	.quad	.LC71
+	.quad	.LC72
 	.section	.rodata
 	.align 16
 .LC5:
@@ -1197,7 +1246,35 @@ text.0:
 	.long	1413754136
 	.long	1074340347
 	.align 8
+.LC46:
+	.long	0
+	.long	1075838976
+	.align 8
+.LC47:
+	.long	0
+	.long	1075576832
+	.align 8
+.LC48:
+	.long	0
+	.long	1075314688
+	.align 8
+.LC49:
+	.long	0
+	.long	1075052544
+	.align 8
+.LC50:
+	.long	0
+	.long	1074790400
+	.align 8
+.LC51:
+	.long	0
+	.long	1074266112
+	.align 8
 .LC52:
+	.long	0
+	.long	1073741824
+	.align 8
+.LC61:
 	.long	0
 	.long	1076101120
 	.ident	"GCC: (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0"

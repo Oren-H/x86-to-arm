@@ -38,6 +38,22 @@
   such flag, so `Rel` says that it is clear, and `std`, which would set it, is refused.
 - **One bit** (`BitOps.lean`). `bsf` and `tzcnt` count the zeros at the other end of the reversed number. `bt` moves its bit
   to the top of a register with zeros below it, and a subtraction from 0 then borrows if it is 1.
+- **Floating point** (`trFp`; `FloatCode.lean`, `FloatOps.lean`). `xmm0` to `xmm15` are `v0` to `v15`, and `v16` to `v19` are
+  scratch. The numbers that `fadd` and the others compute are the same on both machines; what differs is:
+  - *NaNs.* An operation without an answer, such as `0 / 0`, gives a NaN with a sign on x86-64 and one without on AArch64, so
+    the code sets the sign where the result is a NaN and no operand is one (`nanSign`). Of two NaNs x86-64 takes the first,
+    AArch64 a signalling one before a quiet one. So where the first operand is a NaN, the second is replaced by it before
+    the operation.
+  - *One number of a vector.* `addsd` keeps the upper half of its destination, `fadd d0` clears it. The result is made in a
+    scratch register and put in place by an `ins`. A load clears the rest on both.
+  - *`min` and `max`* are a comparison and a choice on x86-64, with the second operand for equal ones and for NaNs. The
+    code is that comparison and a `bsl`, not `fmin`.
+  - *Comparisons.* `ucomisd` tells by the parity flag that one operand is a NaN. `fcmp`, and a `fccmp` that changes the flags of
+    that case only, give Z and C as they are kept for x86-64's `zf` and `cf`, and V for `pf`. So the annotation has a flag
+    `pf`, which is only ever live between such a comparison and its uses; instructions between them may write no flag.
+    x86-64 clears `sf` and `of`, which this code does not show: they must not be live.
+  - *Conversions to integers* with no answer give `0x80000000` or `0x8000000000000000` on x86-64, the nearest integer or 0 on
+    AArch64. The code detects that case and puts x86-64's number.
 - What `translate` does not know, it refuses: its answer is `none`.
 - `translateProgram` (`X86Arm/WholeProgram.lean`) is `translate` with a list of entries, the labels where a caller may
   come in. There no flag may be live. `Main.lean` runs it on the files that it has read.
@@ -50,6 +66,9 @@ axioms of the three `..._exact` and of the last four.
 | Theorem | File | Says |
 |---|---|---|
 | `M.sound` | `MicroSound.lean` | what each emitted instruction does, from Kraken's AArch64 semantics |
+| `ins_sound` | `Vec.lean` | the same for the instructions on vector registers, from our semantics in `Machine.lean` |
+| `trFp_sim` | `FloatOps.lean` | the code for each x86-64 instruction for floating point does what the instruction does |
+| `op_quiet` | `Quiet.lean` | the operations on integers change no vector register, and those of `keepsStatus` no flag |
 | `trOp_sim` | `Op.lean` | the code for each x86-64 operation other than jumps, calls and returns does what the operation does |
 | `cwtd_exact`, `cltd_exact`, `cqto_exact` | `SmallDiv.lean`, `SignedDiv.lean` | the instructions that `Main.lean` puts for `cwtd`, `cltd` and `cqto` set `dx`, `edx` or `rdx` to the sign and change nothing else |
 | `data_place` | `Indirect.lean` | where the data of the AArch64 program is in memory, that of the x86-64 program is as well, in both placements |
@@ -66,8 +85,9 @@ registers and memory, gets back to the return address with `Q` as well, on every
 `Rd` and `Wr`, and running nothing but its own instructions. Also, in any memory that has the data of `q` in it, the data
 of `p` is there too, for both placements.
 
-The definitions to read: `Rel` (`Fetch.lean`), the same registers and memory on both sides, and x86-64's direction flag
-clear, which its calling convention asks of every caller; `stepX` and `stepA`
+The definitions to read: `RelV` (`Run.lean`), the same registers and memory on both sides, also `xmm0` to `xmm15`, with `Rel`
+(`Fetch.lean`) in it, which also says that x86-64's direction flag is clear, as its calling convention asks of every caller;
+`Float.lean` and `Machine.lean`, the two machines: Kraken's, and our instructions for floating point; `stepX` and `stepA`
 (`Run.lean`), one step with every access checked; `DataX` and `DataA`
 (`Indirect.lean`), the data of a program is in memory; `Four` and `Inside` (`Layout.lean`). The return address has to lie
 outside the program, `¬ Inside q ra`. `Inside` means the bytes of its instructions and data, not the room that an
@@ -81,6 +101,14 @@ on at the same address, and leaves the same world. Then the whole program does a
 What it asks of the real one: a function gives the same results on both machines, up to what C leaves open; it keeps the
 registers that x86-64 wants kept; its own memory counts as memory of both programs. For `qsort` and `bsearch`, which
 call back into the program, the assumption includes those calls.
+
+**The semantics of floating point is our own.** Kraken has the vector registers of x86-64, but no instruction for one number
+in them, and nothing of this for AArch64. `Machine.lean` puts such instructions beside Kraken's (`XInstr`, `AIns`); for an
+instruction of Kraken's a step is still Kraken's. The values are those of the model of IEEE 754 that comes with Lean
+(`Float.Model`), computed on bits and never by the processor that runs Lean; the bits of NaNs, and which numbers are in range
+for an integer, are written out in `Float.lean` for each machine. It assumes the state in which Linux starts a program: rounding to nearest,
+no trap, denormal numbers kept. It leaves out the exception flags in `MXCSR` and `FPSR`. An instruction that would change
+that state (`ldmxcsr`) is refused, but the library could (`fesetround`, not on the list).
 
 **Why two placements?** An x86-64 program can compute with addresses, and jump to any address by a `ret`. At a place
 where a flag is live, the AArch64 code may only be entered by the jumps that `translate` has seen. So such a place gets
@@ -106,7 +134,9 @@ The theorem is about `q`, a list of directives. These steps are outside it:
 
 1. **Reading.** `Main.lean` makes `p` of the files: the code of all files, then `.rodata`, `.data` and `.bss`, with an
    `.align` between each two, for which a placement may take any size. So the linker may move the sections apart, but has
-   to keep this order, as it does by default. Instructions go through Kraken's parser. Alignments inside the code are left
+   to keep this order, as it does by default. Instructions go through Kraken's parser, those for floating point
+   through `floatItem` (`FloatText.lean`), with Kraken's parser for their addresses. gcc's `.set .LC1,.LC0+4`, for a constant that is a
+   part of another one, is read as if each `.LC1(%rip)` were `.LC0+4(%rip)`. Alignments inside the code are left
    out, as they only move it, and so are symbol types and sizes. `cltq`, `cwtl` and `cbtw` are read as `movslq %eax, %rax`,
    `movswl %ax, %eax` and `movsbw %al, %ax`. Kraken does
    not have `cwtd`, `cltd` and `cqto`; they are read as two, three and six instructions that change no flag (`cwtd_exact`,
@@ -121,7 +151,7 @@ The theorem is about `q`, a list of directives. These steps are outside it:
    Where several files have a label of the same name, those without `.globl` get new names, in the definition and in every
    use (`definitions`, `meant`, `bindLabels`). The program then checks that the labels of each changed directive are the
    intended ones, and that the way back leads to the original. That each name means the right label is not proved.
-2. **Printing** `q` as text, mostly with Kraken's printer.
+2. **Printing** `q` as text, mostly with Kraken's printer, and with `showV` (`FloatText.lean`) for vector registers.
 3. **The assembler, the linker and the loader.** The code has to be smaller than 128 MB, the reach of a branch. For a branch that does
    not reach, the linker would put in code of its own.
 4. **The caller**, `runtime/x86_call.s`: written by hand. For a `main`, which gets the name `x86.main`, also
@@ -130,25 +160,30 @@ The theorem is about `q`, a list of directives. These steps are outside it:
    front of the code. It takes the address of the ARM `strlen` from the GOT and jumps to `x86_library`
    (`runtime/x86_library.s`), which puts the arguments where ARM has them, calls, and restores the registers. Functions
    with `...` go to the version with a `va_list` (`vprintf`), as the two machines pass those arguments differently, and a
-   `va_list` of x86-64 is rewritten as one of ARM. `runtime/x86_library.c` has `qsort` and `bsearch`, whose comparison is
+   `va_list` of x86-64 is rewritten as one of ARM. Numbers of floating point are in the same registers on both sides. `sqrt` and
+   `fmod` go through `x86_math_d`, which gives a new NaN the sign that it has on x86-64. `runtime/x86_library.c` has `qsort` and `bsearch`, whose comparison is
    translated code, and `open`, four of whose flags have other numbers. That a function on the list of `CLibrary.lean` means
    the same on both machines is a judgement made by hand. A name that is neither defined nor on the list is an error.
    `movq x@GOTPCREL(%rip), r` is read as `leaq x(%rip), r`, and a call or jump through it as a direct one.
 
 ## What is taken for granted
 
-1. **The machines**: that a processor does what Kraken's semantics says. It covers one thread and memory that nobody else
+1. **The machines**: that a processor does what Kraken's semantics says, and ours for floating point. It covers one thread and memory that nobody else
    writes.
 2. **Lean's kernel** and the three axioms.
 3. For a program made with `x86arm`: the steps above, and `Lib.Implemented` if it calls the C library.
 
 ## What is tested
 
-`tests/run.py` runs about 300 functions on both machines (AArch64 under qemu) and compares 670 thousand answers, and the
-output of three programs that use the C library. Changed instructions put into the translation by hand were noticed nearly
+`tests/run.py` runs about 600 functions on both machines (AArch64 under qemu) and compares 900 thousand answers, and the
+output of four programs that use the C library. Changed instructions put into the translation by hand were noticed nearly
 always; those that were not and that somebody looked at made no difference to a result. The same with each single
-instruction of `runtime/x86_library.s` left out: six of 58 were not noticed, a frame pointer, a sixth argument, which no
-function on the list has, and what a `va_list` says about floating point, which translated programs do not have.
+instruction of `runtime/x86_library.s` and `runtime/x86_call.s` left out: four of 96 were not noticed, two frame pointers
+and twice the last arguments, which no function on the list and none in the tests has.
+
+`tests/float_model.py` compares `Float.lean` and `Machine.lean` with an x86-64 processor and with qemu, one instruction at a
+time. With 1200 inputs for each of 245 instructions there was no difference. Random C functions with floating point, compiled
+with five settings of gcc, gave 1.2 million answers, the same before and after translation; that was done once, and is not in `tests/`.
 
 `tests/run_zlib.py` does the same with zlib 1.3.1, compiled with `-O0`, `-O2`, `-O3` and `-Os`: the results, messages,
 files and exit status of zlib's own test programs, and of `tests/run_zlib.c` with many settings, inputs and damaged files,

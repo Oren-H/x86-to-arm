@@ -223,5 +223,11 @@ int main(void) {
 #define DIRECT(O) extern void f_direct##O(void); \
   for (int i = 1; i < 50; i++) printf("f_direct" #O " %d %a\n", i, call_direct((void *)f_direct##O, i * 0.7, 1.1f * i, i, 100.0 / i, -i));
   EACH_LEVEL(DIRECT)
+  /* numbers that live over a call: the compiler for AArch64 has them in d8 to d15 */
+  volatile double start = 0.3;
+  double k[8]; for (int i = 0; i < 8; i++) k[i] = start * i;
+  double k0 = k[0] + 1, k1 = k[1] + 1, k2 = k[2] + 1, k3 = k[3] + 1, k4 = k[4] + 1, k5 = k[5] + 1, k6 = k[6] + 1, k7 = k[7] + 1;
+  u64 r = call((void *)fclobber, ~0ull / 3, 0, 0, 0);
+  printf("fclobber %llx %a %a %a %a %a %a %a %a\n", (long long)r, k0, k1, k2, k3, k4, k5, k6, k7);
   return 0;
 }

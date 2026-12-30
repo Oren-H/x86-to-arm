@@ -105,35 +105,42 @@ say:
 	.section	.rodata.str1.1
 .LC34:
 	.string	"%*.*f %f %f %f %f"
-.LC35:
-	.string	"%s: %llx %d %x %d %llx\n"
-.LC36:
-	.string	"%lf,%lf;%d"
 .LC37:
-	.string	"1.5,2.5e3;17"
-.LC38:
-	.string	"%d %g %g %d\n"
-.LC39:
-	.string	"%.17g %.17g %ld\n"
-.LC40:
-	.string	"%f %f\n"
-.LC41:
-	.string	"%llx %x:"
+	.string	"six"
+	.section	.rodata.str1.8
+	.align 8
 .LC42:
-	.string	" %llx %x"
-.LC43:
-	.string	"\n frexp %llx"
+	.string	"%g %d %g %g %g %g %g %s %g %g %g %d\n"
+	.section	.rodata.str1.1
 .LC44:
-	.string	" %x"
+	.string	"%s: %llx %d %x %d %llx\n"
+.LC45:
+	.string	"%lf,%lf;%d"
+.LC46:
+	.string	"1.5,2.5e3;17"
 .LC47:
-	.string	" %d %d"
+	.string	"%d %g %g %d\n"
 .LC48:
-	.string	" modf %llx"
+	.string	"%.17g %.17g %ld\n"
 .LC49:
-	.string	" %llx"
+	.string	"%f %f\n"
 .LC50:
-	.string	" %llx %llx %llx %x %x"
+	.string	"%llx %x:"
 .LC51:
+	.string	" %llx %x"
+.LC52:
+	.string	"\n frexp %llx"
+.LC53:
+	.string	" %x"
+.LC56:
+	.string	" %d %d"
+.LC57:
+	.string	" modf %llx"
+.LC58:
+	.string	" %llx"
+.LC59:
+	.string	" %llx %llx %llx %x %x"
+.LC60:
 	.string	"\n"
 	.section	.text.startup,"ax",@progbits
 	.p2align 4
@@ -182,14 +189,14 @@ main:
 	pxor	%xmm1, %xmm1
 	movq	%rbx, %rax
 	leaq	(%rbx,%rsi,8), %rdx
-	movsd	%xmm1, 72(%rsp)
+	movsd	%xmm1, 48(%rsp)
 .L14:
 	movsd	(%rax), %xmm0
-	movsd	72(%rsp), %xmm7
+	movsd	48(%rsp), %xmm7
 	addq	$8, %rax
 	addsd	%xmm0, %xmm7
 	mulsd	%xmm0, %xmm0
-	movsd	%xmm7, 72(%rsp)
+	movsd	%xmm7, 48(%rsp)
 	addsd	%xmm0, %xmm1
 	cmpq	%rdx, %rax
 	jne	.L14
@@ -251,7 +258,7 @@ main:
 .L45:
 	orl	$-1, %ebx
 .L31:
-	movsd	72(%rsp), %xmm6
+	movsd	48(%rsp), %xmm5
 	pxor	%xmm3, %xmm3
 	movl	%eax, %edx
 	leaq	text.2(%rip), %r15
@@ -259,11 +266,11 @@ main:
 	shrl	$31, %edx
 	leaq	88(%r15), %r13
 	movq	%r15, %rbp
-	movapd	%xmm6, %xmm0
+	movapd	%xmm5, %xmm0
 	addl	%eax, %edx
-	leaq	.LC35(%rip), %r12
+	leaq	.LC44(%rip), %r12
 	subl	$1, %eax
-	mulsd	%xmm6, %xmm0
+	mulsd	%xmm5, %xmm0
 	sarl	%edx
 	movslq	%edx, %rdx
 	movsd	160(%rsp,%rdx,8), %xmm2
@@ -275,7 +282,7 @@ main:
 	divsd	%xmm0, %xmm1
 	movapd	%xmm1, %xmm0
 	call	sqrt@PLT
-	movsd	72(%rsp), %xmm3
+	movsd	48(%rsp), %xmm3
 	movl	%ebx, %edx
 	movsd	8(%rsp), %xmm2
 	movapd	%xmm0, %xmm1
@@ -330,22 +337,50 @@ main:
 	addq	$48, %rsp
 	pxor	%xmm1, %xmm1
 	movsd	.LC2(%rip), %xmm0
-	leaq	112(%rsp), %r14
 	call	fmod@PLT
 	movsd	%xmm0, 8(%rsp)
 	movsd	.LC30(%rip), %xmm0
 	call	sqrt@PLT
 	movsd	8(%rsp), %xmm4
-	movl	$5, %eax
+	movl	$3, %edx
 	movsd	.LC31(%rip), %xmm2
 	movapd	%xmm0, %xmm3
-	movl	$3, %edx
-	movl	$12, %esi
 	movsd	.LC32(%rip), %xmm1
 	movsd	.LC33(%rip), %xmm0
+	movl	$12, %esi
 	leaq	.LC34(%rip), %rdi
+	movl	$5, %eax
 	call	say
+	subq	$16, %rsp
+	movsd	.LC43(%rip), %xmm0
+	movsd	.LC35(%rip), %xmm7
+	movsd	64(%rsp), %xmm5
+	movsd	.LC36(%rip), %xmm6
+	movl	$2, %r8d
+	leaq	.LC37(%rip), %rcx
+	movsd	.LC39(%rip), %xmm4
+	movsd	.LC40(%rip), %xmm3
+	movl	$1, %edx
+	leaq	.LC42(%rip), %rsi
+	addsd	%xmm5, %xmm0
+	movsd	.LC41(%rip), %xmm2
+	movsd	.LC2(%rip), %xmm1
+	addsd	%xmm5, %xmm7
+	addsd	%xmm5, %xmm6
+	movl	$2, %edi
+	movl	$8, %eax
+	movsd	%xmm0, (%rsp)
+	movapd	%xmm5, %xmm0
+	addsd	.LC38(%rip), %xmm5
+	addsd	%xmm0, %xmm4
+	addsd	%xmm0, %xmm3
+	addsd	%xmm0, %xmm2
+	addsd	%xmm0, %xmm1
+	call	__printf_chk@PLT
+	popq	%r11
+	popq	%rbx
 	leaq	120(%rsp), %rax
+	leaq	112(%rsp), %r14
 	movq	%rax, 40(%rsp)
 .L22:
 	movq	0(%rbp), %rbx
@@ -384,12 +419,12 @@ main:
 	leaq	104(%rsp), %rdx
 	movq	%r14, %rcx
 	xorl	%eax, %eax
-	leaq	.LC36(%rip), %rsi
-	leaq	.LC37(%rip), %rdi
+	leaq	.LC45(%rip), %rsi
+	leaq	.LC46(%rip), %rdi
 	call	__isoc99_sscanf@PLT
 	movl	84(%rsp), %ecx
 	movsd	112(%rsp), %xmm1
-	leaq	.LC38(%rip), %rsi
+	leaq	.LC47(%rip), %rsi
 	movsd	104(%rsp), %xmm0
 	movl	%eax, %edx
 	movl	$2, %edi
@@ -404,7 +439,7 @@ main:
 	call	drand48@PLT
 	movsd	8(%rsp), %xmm1
 	movq	%rbx, %rdx
-	leaq	.LC39(%rip), %rsi
+	leaq	.LC48(%rip), %rsi
 	movl	$2, %edi
 	movl	$2, %eax
 	call	__printf_chk@PLT
@@ -419,19 +454,19 @@ main:
 	leaq	92(%rsp), %r15
 	xorl	%r13d, %r13d
 	movsd	%xmm1, 8(%rsp)
-	leaq	.LC42(%rip), %r14
+	leaq	.LC51(%rip), %r14
 	call	difftime@PLT
 	movsd	8(%rsp), %xmm1
 	movl	$2, %edi
-	leaq	.LC40(%rip), %rsi
+	leaq	.LC49(%rip), %rsi
 	movl	$2, %eax
 	call	__printf_chk@PLT
 	leaq	96(%rsp), %rax
 	xorl	%ecx, %ecx
 	xorl	%edx, %edx
-	movq	%r15, 64(%rsp)
+	movq	%r15, 72(%rsp)
 	movq	%rdx, %rsi
-	movq	%rax, 48(%rsp)
+	movq	%rax, 64(%rsp)
 	leaq	100(%rsp), %rax
 	movq	%rax, 56(%rsp)
 	movl	%ecx, %eax
@@ -448,7 +483,7 @@ main:
 	orl	%eax, %ecx
 	xorl	%eax, %eax
 	movl	$0, 100(%rsp)
-	leaq	.LC41(%rip), %rsi
+	leaq	.LC50(%rip), %rsi
 	movq	%rdx, 8(%rsp)
 	leaq	one(%rip), %rbp
 	movl	%ecx, 32(%rsp)
@@ -472,10 +507,10 @@ main:
 	leaq	64+onef(%rip), %rax
 	cmpq	%r12, %rax
 	jne	.L24
-	movq	48(%rsp), %rdi
+	movq	64(%rsp), %rdi
 	movsd	8(%rsp), %xmm0
 	call	frexp@PLT
-	leaq	.LC43(%rip), %rsi
+	leaq	.LC52(%rip), %rsi
 	movl	$2, %edi
 	xorl	%eax, %eax
 	movq	%xmm0, %rdx
@@ -485,33 +520,33 @@ main:
 	call	frexpf@PLT
 	xorl	%eax, %eax
 	movl	$2, %edi
-	leaq	.LC44(%rip), %rsi
+	leaq	.LC53(%rip), %rsi
 	movd	%xmm0, %edx
 	call	__printf_chk@PLT
 	movsd	8(%rsp), %xmm0
-	movsd	.LC46(%rip), %xmm5
-	andpd	.LC45(%rip), %xmm0
-	ucomisd	%xmm0, %xmm5
+	movsd	.LC55(%rip), %xmm6
+	andpd	.LC54(%rip), %xmm0
+	ucomisd	%xmm0, %xmm6
 	jnb	.L46
 .L25:
 	movq	40(%rsp), %rdi
 	movsd	8(%rsp), %xmm0
 	movq	$-1100, %rbx
 	call	modf@PLT
-	leaq	.LC48(%rip), %rsi
+	leaq	.LC57(%rip), %rsi
 	movl	$2, %edi
 	xorl	%eax, %eax
 	movq	%xmm0, %rdx
 	call	__printf_chk@PLT
 	movq	120(%rsp), %rdx
-	leaq	.LC49(%rip), %rsi
+	leaq	.LC58(%rip), %rsi
 	xorl	%eax, %eax
 	movl	$2, %edi
 	call	__printf_chk@PLT
-	movq	64(%rsp), %rdi
+	movq	72(%rsp), %rdi
 	movss	32(%rsp), %xmm0
 	call	modff@PLT
-	leaq	.LC44(%rip), %rsi
+	leaq	.LC53(%rip), %rsi
 	movl	$2, %edi
 	xorl	%eax, %eax
 	movd	%xmm0, %edx
@@ -519,7 +554,7 @@ main:
 	movl	92(%rsp), %edx
 	movl	$2, %edi
 	xorl	%eax, %eax
-	leaq	.LC44(%rip), %rsi
+	leaq	.LC53(%rip), %rsi
 	call	__printf_chk@PLT
 	movq	%r13, 24(%rsp)
 	movl	%r15d, 36(%rsp)
@@ -558,7 +593,7 @@ main:
 	movsd	32(%rsp), %xmm1
 	movq	%xmm0, %rdx
 	xorl	%eax, %eax
-	leaq	.LC50(%rip), %rsi
+	leaq	.LC59(%rip), %rsi
 	movl	$2, %edi
 	movq	%xmm1, %rcx
 	call	__printf_chk@PLT
@@ -567,7 +602,7 @@ main:
 	cmpq	$1375, %r15
 	jne	.L26
 	movq	24(%rsp), %r13
-	leaq	.LC51(%rip), %rsi
+	leaq	.LC60(%rip), %rsi
 	xorl	%eax, %eax
 	xorl	%ebx, %ebx
 	movl	$2, %edi
@@ -630,7 +665,7 @@ main:
 	movl	$2, %edi
 	xorl	%eax, %eax
 	addl	$1, %r15d
-	leaq	.LC51(%rip), %rsi
+	leaq	.LC60(%rip), %rsi
 	call	__printf_chk@PLT
 	addq	$1, %r13
 	cmpq	$40, %r13
@@ -647,15 +682,15 @@ main:
 	movl	96(%rsp), %edx
 	movl	$2, %edi
 	xorl	%eax, %eax
-	leaq	.LC47(%rip), %rsi
+	leaq	.LC56(%rip), %rsi
 	call	__printf_chk@PLT
 	jmp	.L25
 .L34:
 	movq	%rcx, %r8
 	jmp	.L19
 .L29:
-	movsd	72(%rsp), %xmm0
-	divsd	.LC52(%rip), %xmm0
+	movsd	48(%rsp), %xmm0
+	divsd	.LC61(%rip), %xmm0
 	addq	$488, %rsp
 	cvttsd2sil	%xmm0, %eax
 	popq	%rbx
@@ -681,7 +716,7 @@ main:
 	jmp	.L10
 .L32:
 	pxor	%xmm1, %xmm1
-	movsd	%xmm1, 72(%rsp)
+	movsd	%xmm1, 48(%rsp)
 	jmp	.L13
 	.size	main, .-main
 	.section	.rodata
@@ -734,47 +769,47 @@ edge.1:
 	.quad	4841369599423283199
 	.quad	4591870180066957722
 	.section	.rodata.str1.1
-.LC53:
+.LC62:
 	.string	"3.25"
-.LC54:
+.LC63:
 	.string	"-1e-310"
-.LC55:
+.LC64:
 	.string	"0x1.8p3"
-.LC56:
+.LC65:
 	.string	"1e400"
-.LC57:
+.LC66:
 	.string	"  +7.5rest"
-.LC58:
+.LC67:
 	.string	"nan"
-.LC59:
+.LC68:
 	.string	"-inf"
-.LC60:
+.LC69:
 	.string	"none"
-.LC61:
+.LC70:
 	.string	"0.1"
 	.section	.rodata.str1.8
 	.align 8
-.LC62:
+.LC71:
 	.string	"123456789012345678901234567890"
 	.section	.rodata.str1.1
-.LC63:
+.LC72:
 	.string	"2.2250738585072011e-308"
 	.section	.data.rel.ro.local,"aw"
 	.align 32
 	.type	text.2, @object
 	.size	text.2, 88
 text.2:
-	.quad	.LC53
-	.quad	.LC54
-	.quad	.LC55
-	.quad	.LC56
-	.quad	.LC57
-	.quad	.LC58
-	.quad	.LC59
-	.quad	.LC60
-	.quad	.LC61
 	.quad	.LC62
 	.quad	.LC63
+	.quad	.LC64
+	.quad	.LC65
+	.quad	.LC66
+	.quad	.LC67
+	.quad	.LC68
+	.quad	.LC69
+	.quad	.LC70
+	.quad	.LC71
+	.quad	.LC72
 	.section	.data.rel.ro,"aw"
 	.align 32
 	.type	onef, @object
@@ -881,20 +916,48 @@ one:
 .LC33:
 	.long	1413754136
 	.long	1074340347
+	.align 8
+.LC35:
+	.long	0
+	.long	1075576832
+	.align 8
+.LC36:
+	.long	0
+	.long	1075314688
+	.align 8
+.LC38:
+	.long	0
+	.long	1075052544
+	.align 8
+.LC39:
+	.long	0
+	.long	1074790400
+	.align 8
+.LC40:
+	.long	0
+	.long	1074266112
+	.align 8
+.LC41:
+	.long	0
+	.long	1073741824
+	.align 8
+.LC43:
+	.long	0
+	.long	1075838976
 	.section	.rodata.cst16,"aM",@progbits,16
 	.align 16
-.LC45:
+.LC54:
 	.long	-1
 	.long	2147483647
 	.long	0
 	.long	0
 	.section	.rodata.cst8
 	.align 8
-.LC46:
+.LC55:
 	.long	-1
 	.long	2146435071
 	.align 8
-.LC52:
+.LC61:
 	.long	0
 	.long	1076101120
 	.ident	"GCC: (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0"
