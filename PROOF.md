@@ -150,8 +150,9 @@ always; those that were not and that somebody looked at made no difference to a 
 instruction of `runtime/x86_library.s` left out: six of 58 were not noticed, a frame pointer, a sixth argument, which no
 function on the list has, and what a `va_list` says about floating point, which translated programs do not have.
 
-zlib 1.3.1, compiled with `-O0`, `-O2`, `-O3` and `-Os`, gives the same output on both machines for eight combinations of
-level and strategy. It is not in `tests/`.
+`tests/run_zlib.py` does the same with zlib 1.3.1, compiled with `-O0`, `-O2`, `-O3` and `-Os`: the results, messages,
+files and exit status of zlib's own test programs, and of `tests/run_zlib.c` with many settings, inputs and damaged files,
+are the same on both machines.
 Of Doppio's checker, 626 thousand directives, `x86arm` makes the same instructions and data as the earlier program that
 the port was built with, whose output ran on the 238 files of the Lean Kernel Arena with the same answers as the original.
 

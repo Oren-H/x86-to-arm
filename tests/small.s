@@ -5765,6 +5765,43 @@ carry_w:
     movq %rsi, %rax
     popq %rbx
     ret
+.globl swap_32
+swap_32:
+    pushq %rbx
+    movq %rdi, %rax
+    movq %rsi, %rbx
+    movq %rdi, %r8
+    movq %rcx, %r9
+    movq %rdx, %r10
+    movq $1, %rsi
+    movq %r8, %rax
+    movq %r9, %rbx
+    cmpq %r8, %r9
+    xchgl %ebx, %eax
+    setg %r11b
+    movzbl %r11b, %r11d
+    imulq $0x5bd1e995, %rsi, %rsi
+    addq %rax, %rsi
+    imulq $0x5bd1e995, %rsi, %rsi
+    addq %rbx, %rsi
+    imulq $0x5bd1e995, %rsi, %rsi
+    addq %r11, %rsi
+    xchgl %r10d, %ebx
+    movq %r8, %rcx
+    movl $1, %edx
+    xchgl %edx, %edx
+    imulq $0x5bd1e995, %rsi, %rsi
+    addq %r10, %rsi
+    imulq $0x5bd1e995, %rsi, %rsi
+    addq %rbx, %rsi
+    imulq $0x5bd1e995, %rsi, %rsi
+    addq %rdx, %rsi
+    xchgl %ecx, %ecx
+    imulq $0x5bd1e995, %rsi, %rsi
+    addq %rcx, %rsi
+    movq %rsi, %rax
+    popq %rbx
+    ret
 .globl mul_flags
 mul_flags:
     movq $1, %r8

@@ -54,6 +54,7 @@ It was written for the ARM port of Doppio. That port, with its own copy of the t
 lake build                        # the translator, its proof, the program; two minutes from nothing
 ./x86arm FILE.s ... [-o OUT.s]    # translate
 python3 tests/run.py              # the tests, 30 seconds; --compile makes the .s files of the C files anew
+python3 tests/run_zlib.py         # zlib before and after translation, 90 seconds; downloads it
 python3 tests/small.py            # makes tests/small.s
 ```
 

@@ -139,6 +139,12 @@ for q,a,b in ("b","%dil","%bl"),("w","%di","%bx"):
     p(f"    xchg{q} {r[1]}, {r[2]}\n    xchg{q} {r[0]}, {r[0]}"); mix("%r10"); mix("%rbx"); mix()
     tail()
 # a product and whether its upper half is 0
+# xchg of 32 bits: the upper halves become zeros, also of one register with itself
+head("swap_32")
+p("    movq %r8, %rax\n    movq %r9, %rbx\n    cmpq %r8, %r9\n    xchgl %ebx, %eax\n    setg %r11b\n    movzbl %r11b, %r11d")
+mix(); mix("%rbx"); mix("%r11")
+p("    xchgl %r10d, %ebx\n    movq %r8, %rcx\n    movl $1, %edx\n    xchgl %edx, %edx"); mix("%r10"); mix("%rbx"); mix("%rdx")
+p("    xchgl %ecx, %ecx"); mix("%rcx"); tail()
 p(".globl mul_flags\nmul_flags:\n    movq $1, %r8\n    movq %rdx, %r9\n    xchgq %rsi, %r8")
 for q,a,b in ("q","%rdi","%r8"),("l","%edi","%r8d"),("q","%r9","%rcx"),("l","%r9d","%ecx"):
     for c in "o","no","c","nc":

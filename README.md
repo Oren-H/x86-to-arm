@@ -23,7 +23,7 @@ have to prove the program again, and you do not have to trust the translator.
 
 The largest program it has translated is the checker of [Doppio](https://github.com/leanprover/doppio), 449 files with
 626 thousand directives, in about a minute. The compression library zlib 1.3.1, compiled by gcc with `-O0`, `-O2`, `-O3` or
-`-Os`, runs under qemu with the same output as on x86-64.
+`-Os`, runs under qemu with the same results as on x86-64, in its own test programs and in ours (`tests/run_zlib.py`).
 
 ## What is proved
 
@@ -148,6 +148,15 @@ python3 tests/run.py      # 30 seconds
 calls about 300 functions, compiled and hand-written, on x86-64 and translated under qemu, and compares their 670 thousand
 answers. It does the same with the output of three whole programs that use the C library, and links a call of every
 function in the list. It also checks that the programs in `tests/refused/` are refused. The x86-64 machine needs BMI1 and BMI2, for `tzcnt` and `rorx`.
+
+```bash
+python3 tests/run_zlib.py      # a minute and a half
+```
+
+downloads the release 1.3.1 of [zlib](https://zlib.net), checks its SHA-256, and runs it before and after translation:
+zlib's three test programs, all levels, strategies and formats on 11 files of different kinds, thousands of damaged files,
+32 million bytes in one stream, and every function of its interface. What the translation compresses is also unpacked with
+Python's zlib. `--source zlib-1.3.1.tar.gz` takes an archive instead of the download, and `--levels O2` only one level.
 
 ## What is where
 

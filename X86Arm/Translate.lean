@@ -517,6 +517,8 @@ def trOp (lab : String → Bool) (f live : Live) {w : Width} : XOp w → Option 
     match w, r, q with
     | .W64, .low r _, .low q _ => some [.alu .orr .W64 TD .XZR (.reg (gpr r)), .alu .orr .W64 (gpr r) .XZR (.reg (gpr q)),
         .alu .orr .W64 (gpr q) .XZR (.reg TD)]
+    | .W32, .low r _, .low q _ => some [.alu .orr .W32 TD .XZR (.reg (gpr r)), .alu .orr .W32 (gpr r) .XZR (.reg (gpr q)),
+        .alu .orr .W32 (gpr q) .XZR (.reg TD)]
     | _, _, _ => none
   | .bswap (.low r _) => keep (if isWide w then some [.rev (rw w) (gpr r) (.reg (gpr r))] else none)
   | .not d => keep (unary lab d fun x a => some (loadImm T1 (-1) ++ [.alu .eor (rw w) x a (.reg T1)]))

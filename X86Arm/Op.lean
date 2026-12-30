@@ -90,6 +90,7 @@ theorem trOp_sim {w : Width} (op : XOp w) {f live : Live} {c} (h : trOp lab f li
     · rename_i hw; exact xchgNarrow_sim (by simpa using hw) hl h hr
     split at h
     · cases h; exact xchg_sim hl hr
+    · cases h; exact xchg32_sim hl hr
     · cases h
   · obtain ⟨hl, h⟩ := keep_some h
     split at h

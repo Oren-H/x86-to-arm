@@ -41,7 +41,7 @@ static u64 call(void *f, u64 a, u64 b, u64 c, u64 d) { return ((u64 (*)(u64, u64
   X(variable_O0, 64) X(bitset_O0, 64) X(positions_O0, 64) X(vowels_O0, 64) X(structs_Os, 64) X(odds_Os, 64) \
   X(variable_Os, 64) X(bitset_Os, 64) X(positions_Os, 64) X(vowels_Os, 64) \
   X(divb_all, 64) X(idivb_all, 64) X(divw_all, 64) X(idivw_all, 64) X(cwtd_all, 64) X(high_moves, 64) \
-  X(high_adds, 64) X(high_logic, 64) X(high_compare, 64) X(high_one, 64) X(carry_b, 64) X(carry_w, 64) X(mul_flags, 64)
+  X(high_adds, 64) X(high_logic, 64) X(high_compare, 64) X(high_one, 64) X(carry_b, 64) X(carry_w, 64) X(mul_flags, 64) X(swap_32, 64)
 #define SMALL(X, O) \
   X(i8_divide##O, 64) X(i8_quotient##O, 64) X(i8_remainder##O, 64) X(i8_constants##O, 64) \
   X(u8_divide##O, 64) X(u8_quotient##O, 64) X(u8_remainder##O, 64) X(u8_constants##O, 64) \

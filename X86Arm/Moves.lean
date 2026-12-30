@@ -290,6 +290,38 @@ theorem xchg_sim {r q : Reg64} {f live : Live} (hl : live.sub f = true) {s : XDa
   · intro L hL Rd Wr Ex post p next jmp h
     exact h
 
+theorem xchg32_sim {r q : Reg64} {f live : Live} (hl : live.sub f = true) {s : XData} {a : AState}
+    (hr : Rel f s a) :
+    Sim A lab Rd Wr live (w := .W32) (.xchg (.reg (.low r .W32)) (.low q .W32))
+      [.alu .orr .W32 TD .XZR (.reg (gpr r)), .alu .orr .W32 (gpr r) .XZR (.reg (gpr q)),
+        .alu .orr .W32 (gpr q) .XZR (.reg TD)] s a := by
+  have mv (d n : XReg) (a : AState) :
+      (M.alu .orr .W32 d .XZR (.reg n)).exec A a = a.set d (((a.reg n).setWidth 32).setWidth 64) := by
+    show a.set d _ = _
+    simp [Alu.eval, AState.gw]
+  have twice (v : BitVec 64) : ((((v.setWidth 32).setWidth 64).setWidth 32).setWidth 64) = (v.setWidth 32).setWidth 64 := by
+    simp
+  refine ⟨(s.setReg (.low r .W32) (s.regs.get (.low q .W32))).setReg (.low q .W32) (s.regs.get (.low r .W32)), _,
+    steps_exec rfl (steps_exec rfl (steps_one _ rfl)), ⟨fun x => ?_, hr.mem, hr.fl.sub hl, hr.df⟩, ?_⟩
+  · rw [mv, mv, mv]
+    have n1 : TD ≠ gpr r := fun h => gpr_ne r (x := TD) (by simp) h.symm
+    have n2 := gpr_ne q (x := TD) (by simp)
+    rw [set_other _ _ n1, set_same, set_other _ _ n2, hr.reg, hr.reg, twice]
+    show _ = ((s.regs.set64 r ((s.regs.get (.low q .W32)).setWidth 64)).set64 q
+      ((s.regs.get (.low r .W32)).setWidth 64)).get64 x
+    rw [xget_set, xget_set, get_low, get_low]
+    split
+    · subst x; exact set_same ..
+    · rename_i hx
+      rw [set_other _ _ fun h => hx (gpr_inj.mp h)]
+      split
+      · subst x; exact set_same ..
+      · rename_i hx
+        rw [set_other _ _ fun h => hx (gpr_inj.mp h), set_other _ _ (gpr_ne x (by simp))]
+        exact hr.reg x
+  · intro L hL Rd Wr Ex post p next jmp h
+    exact h
+
 theorem nop_sim {w : Width} {op : XOp w} {f live : Live} (hl : live.sub f = true) {s : XData} {a : AState}
     (hr : Rel f s a) (hn : XNext A lab op s s) : Sim A lab Rd Wr live op [.nop] s a :=
   ⟨s, a, ⟨_, rfl, rfl⟩, ⟨hr.reg, hr.mem, hr.fl.sub hl, hr.df⟩, hn⟩
