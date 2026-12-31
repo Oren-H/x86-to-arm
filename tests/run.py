@@ -4,7 +4,8 @@
 1. The files in `sources` are translated as one program and linked with driver.c for AArch64. That program and the one
    with the original assembly on x86-64, where gcc links the files, have to print the same.
 2. The programs in tests/programs, which have a `main` and call the C library, have to print the same on both machines
-   and end with the same status. There they are linked with and without `-static`. One of them, mathlib, is translated and
+   and end with the same status. There they are linked with and without `-static`, and with
+   the program's stack low in memory. One of them, mathlib, is translated and
    linked with libm/, musl's math; its results also have to be close to those of Python's math, which is glibc's. A
    program that uses every function of X86Arm/CLibrary.lean has to be translated and linked; it does not run.
 3. Every file of tests/refused has to be refused, with a message that names the file. A folder there is one program.
@@ -142,8 +143,8 @@ def program(name, level, d):
     wrong = [] if want[0] else ["prints nothing on x86-64"]
     if name in checked:
         wrong += checked[name](want[0])
-    for link in "-static", "-no-pie":
-        subprocess.run([CC_ARM, "-O1", link, "-o", base + link, base + "_arm.s", *runtime, "-lm"], check=True)
+    for link in "-static", "-no-pie", "-DX86_STACK_AT=0x10000000":   # the last has the program's stack below the other one
+        subprocess.run([CC_ARM, "-O1", *(["-static"] if link[1] == "D" else []), link, "-o", base + link, base + "_arm.s", *runtime, "-lm"], check=True)
         got = run([*RUN_ARM, base + link])
         if got != want:
             lines = [(x, y) for x, y in zip((want[0] + want[1]).splitlines(), (got[0] + got[1]).splitlines()) if x != y]

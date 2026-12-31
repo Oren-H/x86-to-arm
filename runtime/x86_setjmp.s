@@ -89,13 +89,24 @@ x86_longjmp:
     .size x86_longjmp, . - x86_longjmp
 
     // void __longjmp_chk(jmp_buf env, int val): longjmp with the check of glibc that the frame of the setjmp has not
-    // returned, which is where rsp was then is not below where it is now
+    // returned, which is where rsp was then is not below where it is now. That says something only of two places on one
+    // stack: a handler of a signal has a stack of its own, above or below the program's. So a jump is refused only if
+    // both places are on the stack of the program, which x86_start.c made
     .globl x86_longjmp_chk
     .type x86_longjmp_chk, %function
 x86_longjmp_chk:
     ldr x16, [x7, #8]
     cmp x4, x16
     b.ls x86_longjmp
+    // here x16 < x4, so both are on it if low <= x16 and x4 <= high
+    adrp x17, x86_stack_low
+    ldr x17, [x17, #:lo12:x86_stack_low]
+    cmp x16, x17
+    b.lo x86_longjmp
+    adrp x17, x86_stack_high
+    ldr x17, [x17, #:lo12:x86_stack_high]
+    cmp x4, x17
+    b.hi x86_longjmp
     bl x86_longjmp_fail     // in x86_library.c; does not return
     .size x86_longjmp_chk, . - x86_longjmp_chk
     .section .note.GNU-stack,"",%progbits
