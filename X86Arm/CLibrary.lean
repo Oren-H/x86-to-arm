@@ -10,7 +10,8 @@ and results have the same meaning on both machines, bit by bit. No theorem speak
 
 What is not here, and why:
 - `sin`, `exp`, `log`, `pow` and most of `libm`: nobody promises the last bits of their results, and glibc has other ones on
-  the two machines. What is here is exact: it is rounded once, or not at all;
+  the two machines. What is here is exact: it is rounded once, or not at all. `libm/` has musl's C for the others, compiled
+  to x86-64 assembly, which is translated along with the program, so that both machines run the same instructions;
 - `lrint`, `lround`, `ilogb`: another answer on AArch64 for a number that has none; `isnan` and its kin: another number for
   "true"; `fmin`, `fmax`, `fma`: another NaN or another zero;
 - `long double`: 80 bits on x86-64 and 128 on AArch64;

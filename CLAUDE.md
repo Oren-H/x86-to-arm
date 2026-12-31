@@ -31,6 +31,9 @@ It was written for the ARM port of Doppio. That port, with its own copy of the t
   functions of the C library that may be called, and their adapters) and all of `runtime/`. A bug there gives a wrong
   program with a right proof. Keep them small, and test changes.
 - `x86arm`: the script that builds and runs the program.
+- `libm/`: musl's `sin`, `exp`, `pow` and their kin, compiled to x86-64 assembly by `libm/build.py` from `libm/src`, which a
+  program is translated along with (`./x86arm prog.s libm/*.s`), as glibc's last bits differ on ARM. The `.s` files are
+  checked in; the program for x86-64 is linked with the same ones. A new function there needs a line in `tests/programs/mathlib.c`.
 
 ## Rules
 
@@ -63,6 +66,7 @@ lake build                        # the translator, its proof, the program; two 
 python3 tests/run.py              # the tests, a minute; --compile makes the .s files of the C files anew
 python3 tests/float_model.py      # our semantics of floating point against processors, 20 seconds
 python3 tests/run_zlib.py         # zlib before and after translation, two minutes; downloads it; --vectors lets gcc use vectors
+python3 tests/run_lua.py          # Lua and its test suite before and after translation, a minute; downloads them
 python3 tests/floats.py           # makes tests/floats.s and tests/floats.h
 python3 tests/small.py            # makes tests/small.s
 ```

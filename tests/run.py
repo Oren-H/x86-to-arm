@@ -4,13 +4,14 @@
 1. The files in `sources` are translated as one program and linked with driver.c for AArch64. That program and the one
    with the original assembly on x86-64, where gcc links the files, have to print the same.
 2. The programs in tests/programs, which have a `main` and call the C library, have to print the same on both machines
-   and end with the same status. There they are linked with and without `-static`. A program that uses every function of
-   X86Arm/CLibrary.lean has to be translated and linked; it does not run.
+   and end with the same status. There they are linked with and without `-static`. One of them, mathlib, is translated and
+   linked with libm/, musl's math; its results also have to be close to those of Python's math, which is glibc's. A
+   program that uses every function of X86Arm/CLibrary.lean has to be translated and linked; it does not run.
 3. Every file of tests/refused has to be refused, with a message that names the file. A folder there is one program.
 
 Needs gcc for both machines (CC_X86, CC_ARM); RUN_X86 and RUN_ARM are the commands that run a program for each, by
 default nothing and qemu-aarch64. `--compile` first makes the .s files of the C files anew."""
-import concurrent.futures, os, pathlib, re, subprocess, sys, tempfile
+import concurrent.futures, math, os, pathlib, re, struct, subprocess, sys, tempfile
 
 here = pathlib.Path(__file__).resolve().parent
 env = os.environ.get
@@ -35,11 +36,13 @@ compiled["vectors_c"] = ["-O3", "-DNAME(f)=f", "vectors_c.c"]
 programs = {"words": (["12"], (here / "programs/words.c").read_text()), "calls": (["one", "two"], ""),
             "format": ([], "1 2 3,4;5x 77 end word"),
             "numbers": ([], "3.5 -1.25 1e3 2.5 0.1 7 -0 1e-3 0x1p4 12.75 stop 6.5"),
-            "jumps": ([], "")}   # their arguments and their input
+            "jumps": ([], ""), "mathlib": ([], "")}   # their arguments and their input
+with_libm = {"mathlib"}   # linked with libm/*.s on both machines
 levels = "O0", "O2"
 for name in programs:
     for level in levels:
-        compiled[f"programs/{name}_{level}"] = ["-" + level, *(["-fno-builtin"] if name == "numbers" else []), f"programs/{name}.c"]
+        compiled[f"programs/{name}_{level}"] = ["-" + level, *(["-fno-builtin"] if name in ("numbers", "mathlib") else []),
+                                                f"programs/{name}.c"]
 sources = [here / f"{n}.s"
            for n in ("hand", "rotate", "tables", "signed", "wide", "narrow", "bind_a", "bind_b", "statics", "pointers",
                      "strings", "small", "floats", *(c for c in compiled if "/" not in c))]
@@ -54,20 +57,58 @@ def refused(f, d):
     return f.stem, r.returncode == 1 and (f.name in r.stderr or "caller" in r.stderr), r.stderr.strip()
 
 
+def close_to_python(output):
+    """Lines `f(x) = y` and `f(x, y) = z` of mathlib whose result is not within 4 units of the last place of Python's."""
+    def key(v, f):   # the bits of v as a number of that format, in the order of the numbers
+        u, = struct.unpack("<Q" if f == "d" else "<I", struct.pack("<" + f, v))
+        return -(u & (1 << (63 if f == "d" else 31)) - 1) if u >> (63 if f == "d" else 31) else u
+    wrong = []
+    for line in output.splitlines():
+        m = re.fullmatch(r"(\w+?)(f?)\(([^,)]*)(?:, ([^)]*))?\) = (\S+)", line)
+        if not m:
+            continue
+        name, f, x, y, z = m.groups()
+        f = "f" if f else "d"
+        x, y, z = (float.fromhex(v.replace("-nan", "nan")) if v else None for v in (x, y, z))
+        try:
+            want = getattr(math, name)(x) if y is None else getattr(math, name)(x, y)
+        except (ValueError, OverflowError):
+            if math.isfinite(z):
+                wrong.append(line + ": Python refuses it")
+            continue
+        if f == "f":   # rounded to a float, as the function of floats gives one
+            try:
+                want, = struct.unpack("<f", struct.pack("<f", want))
+            except OverflowError:
+                want = math.copysign(math.inf, want)
+        if math.isnan(z) or math.isnan(want) or math.isinf(z) or math.isinf(want):
+            if not (math.isnan(z) and math.isnan(want) or z == want):
+                wrong.append(f"{line}, Python {want.hex()}")
+        elif abs(key(z, f) - key(want, f)) > 4:
+            wrong.append(f"{line}, Python {want.hex()}")
+    return wrong[:3] if wrong else []
+
+
+checked = {"mathlib": close_to_python}   # what else has to hold of the output on x86-64
+
+
 def program(name, level, d):
     """What differs between the machines, for each way to link."""
     s, base, (args, text) = here / f"programs/{name}_{level}.s", f"{d}/{name}_{level}", programs[name]
+    files = [s, *(libm if name in with_libm else [])]
 
     def run(command):
         r = subprocess.run([*command, *args], input=text, capture_output=True, text=True, timeout=60, cwd=tempfile.mkdtemp(dir=d),
                            env={**os.environ, "X86ARM_TEST": "yes", "QEMU_LD_PREFIX": "/usr/aarch64-linux-gnu"})
         return r.stdout, r.stderr, r.returncode
-    subprocess.run([CC_X86, "-o", base + "_x86", s, "-z", "noexecstack", "-lm"], check=True)
-    r = x86arm([s], base + "_arm.s")
+    subprocess.run([CC_X86, "-o", base + "_x86", *files, "-z", "noexecstack", "-lm"], check=True)
+    r = x86arm(files, base + "_arm.s")
     if r.returncode:
         return ["not translated: " + r.stderr]
     want = run([*RUN_X86, base + "_x86"])
     wrong = [] if want[0] else ["prints nothing on x86-64"]
+    if name in checked:
+        wrong += checked[name](want[0])
     for link in "-static", "-no-pie":
         subprocess.run([CC_ARM, "-O1", link, "-o", base + link, base + "_arm.s", *runtime, "-lm"], check=True)
         got = run([*RUN_ARM, base + link])
@@ -97,9 +138,10 @@ def whole_library(d):
 
 if "--compile" in sys.argv:
     for name, options in compiled.items():
-        flags = [f for f in FLAGS if not re.search("floats|numbers|vectors", name) or f != "-mgeneral-regs-only"]
+        flags = [f for f in FLAGS if not re.search("floats|numbers|vectors|mathlib", name) or f != "-mgeneral-regs-only"]
         subprocess.run([CC_X86, *flags, "-o", name + ".s", *options], check=True, cwd=here)
 runtime = [*sorted((here.parent / "runtime").glob("*.s")), *sorted((here.parent / "runtime").glob("*.c"))]
+libm = sorted((here.parent / "libm").glob("*.s"))
 ok = True
 with tempfile.TemporaryDirectory() as d:
     r = x86arm(sources, d + "/arm.s")

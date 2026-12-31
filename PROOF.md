@@ -199,8 +199,10 @@ The theorem is about `q`, a list of directives. These steps are outside it:
 ## What is tested
 
 `tests/run.py` runs about 1100 functions on both machines (AArch64 under qemu) and compares 1.1 million answers, and the
-output of five programs that use the C library, one of them with `setjmp` and `longjmp` out of a comparison of `qsort` and
-out of a handler of a signal, with signals, and with faults in a child process. Changed instructions put into the translation by hand were noticed nearly
+output of six programs that use the C library, one of them with `setjmp` and `longjmp` out of a comparison of `qsort` and
+out of a handler of a signal, with signals, and with faults in a child process, and one that calls every function of `libm/`,
+musl's `sin`, `exp`, `pow` and their kin translated along with it, on 8000 numbers at the edges and at random: the results
+have to be the same in every bit on the two machines, and within 4 units of the last place of glibc's. Changed instructions put into the translation by hand were noticed nearly
 always; those that were not and that somebody looked at made no difference to a result. The same with each single
 instruction of `runtime/x86_library.s` and `runtime/x86_call.s` left out: four of 96 were not noticed, two frame pointers
 and twice the last arguments, which no function on the list and none in the tests has.
@@ -213,6 +215,8 @@ So was a run of `tests/vectors_c.c`, loops over integers and SSE2 intrinsics, co
 `tests/run_zlib.py` does the same with zlib 1.3.1, compiled with `-O0`, `-O2`, `-O3` and `-Os`: the results, messages,
 files and exit status of zlib's own test programs, and of `tests/run_zlib.c` with many settings, inputs and damaged files,
 are the same on both machines. With `--vectors` gcc may use vectors in it; that was run with `-O2` and `-O3`.
+`tests/run_lua.py` does the same with the interpreter of Lua 5.4.8, translated along with `libm/`: it passes its own test
+suite on both machines, with the same output apart from times and the seeds of random numbers.
 Of Doppio's checker, 626 thousand directives, `x86arm` makes the same instructions and data as the earlier program that
 the port was built with, whose output ran on the 238 files of the Lean Kernel Arena with the same answers as the original.
 

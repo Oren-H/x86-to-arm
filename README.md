@@ -19,13 +19,15 @@ have to prove the program again, and you do not have to trust the translator.
 | Programs that call the C library, `translateProgram_returns_lib` | **proved under an assumption**: that the ARM library behind its adapters does what the x86-64 library does |
 | `float` and `double`, and vectors of integers: the SSE2 instructions that gcc uses for them | **proved** as the rest, but on a semantics of these instructions that is **our own**: Kraken has none. It is compared with an x86-64 processor and with qemu for AArch64 (`tests/float_model.py`), not with ARM hardware |
 | The adapters to 382 functions of the C library, `runtime/` and `X86Arm/CLibrary.lean` | written by hand and tested, **not proved** |
+| `sin`, `exp`, `pow` and their kin, `libm/` | musl's C for them, compiled to x86-64 assembly and **translated along with the program**, so that both machines run the same instructions and the theorem covers them like the rest of the program. That they are accurate is musl's word and a test against glibc, **not proved** |
 | The command line, `x86arm` | works on GNU assembly with AT&T operands, also on what gcc writes with the options below. Reading and printing assembly text is tested, **not proved** |
 | Real ARM hardware | not tried; tested under `qemu-aarch64` |
 
 The largest program it has translated is the checker of [Doppio](https://github.com/leanprover/doppio), 449 files with
 626 thousand directives, in about a minute. The compression library zlib 1.3.1, compiled by gcc with `-O0`, `-O2`, `-O3` or
 `-Os`, runs under qemu with the same results as on x86-64, in its own test programs and in ours (`tests/run_zlib.py`), also
-where gcc may use vectors.
+where gcc may use vectors. The interpreter of Lua 5.4.8, translated along with `libm/`, passes its own test suite under
+qemu with the same output as on x86-64 (`tests/run_lua.py`).
 
 ## What is proved
 
@@ -107,6 +109,17 @@ let gcc use more than SSE2, which is all it uses without an option such as `-mav
 `-fno-builtin-fmod -fno-builtin-fmodf` to a program that uses `fmod`: gcc computes it with the x87 unit (`fprem`), which is
 refused.
 
+**`sin`, `exp`, `pow` and their kin.** These are not in the list of the library: nobody promises their last bits, and glibc
+computes them in another way on ARM. [`libm/`](libm/) has musl's C for them, compiled to x86-64 assembly. Translate it along
+with the program, and link the x86-64 program with the same files, so that both machines run the same instructions:
+
+```bash
+./x86arm prog.s libm/*.s -o prog-arm.s
+gcc prog.s libm/*.s -lm -o prog          # the same program on x86-64, for a comparison
+```
+
+`libm/build.py` makes these `.s` files anew from `libm/src`.
+
 **Calling translated code.** It keeps x86-64's calling convention, on ARM registers: `rax`, `rcx`, `rdx`, `rbx`, `rsp`,
 `rbp`, `rsi`, `rdi`, `r8` to `r15` are `x0` to `x15`, in this order, `xmm0` to `xmm15` are `v0` to `v15`, and the return address lies on the stack at `x4`. So
 ARM code cannot call it directly. `x86_call` does the change, with a stack of its own for the translated code.
@@ -152,14 +165,17 @@ ARM code cannot call it directly. `x86_call` does the change, with a stack of it
   `fmod` and others of `libm` whose results are exact, `signal` and `sigaction`, whose handlers are translated code;
   `setjmp` and `longjmp`, written for translated code in `runtime/x86_setjmp.s`; and the variables
   `stdin`, `stdout`, `stderr`, `environ`, `optarg` and a few more
+- `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`, `exp`, `exp2`,
+  `expm1`, `log`, `log2`, `log10`, `log1p`, `pow`, `cbrt`, `hypot` and their versions for `float`, as translated code: the
+  files of [`libm/`](libm/), musl's, given along with the program
 
 Many of these only in some widths, or only where certain flags are not used afterwards. `trOp` and `trDir` in
 [`X86Arm/Translate.lean`](X86Arm/Translate.lean) are the exact list.
 
 Not translated: vector instructions newer than SSE2 (SSE3 to SSE4, AVX), those of MMX, the x87 unit (`long double`, and
 `fmod` without `-fno-builtin-fmod`), changes of the rounding mode, the address of a label without `%rip` (`movq t(,%rax,8), %rax`), the parity flag of an integer, rotations through the carry (`rcl`, `rcr`), atomic instructions,
-system calls. Gaps that code from gcc runs into: the parity flag (`__builtin_parity`); `lock` (atomic variables); and debug information (`-g`). Of the C library: `sin`,
-`exp`, `log`, `pow` and their kin, whose last bits glibc computes in another way on ARM, `stat`, `fcntl`, `ioctl`, wide characters, whose data or numbers differ on ARM, and
+system calls. Gaps that code from gcc runs into: the parity flag (`__builtin_parity`); `lock` (atomic variables); and debug information (`-g`). Of the C library: what is left of
+`libm` (`erf`, `tgamma`, `lgamma`, the Bessel functions: not in `libm/` yet), `stat`, `fcntl`, `ioctl`, wide characters, whose data or numbers differ on ARM, and
 what takes a function other than `qsort`, `bsearch`, `signal` and `sigaction` (`atexit`, threads). A program that contains something
 that is not translated is refused as a whole, with the file and the line.
 
@@ -175,8 +191,9 @@ python3 tests/run.py      # a minute
 ```
 
 calls about 1100 functions, compiled and hand-written, on x86-64 and translated under qemu, and compares their 1.1 million
-answers. It does the same with the output of five whole programs that use the C library, among them one with `setjmp`,
-signals and faults, and links a call of every function in the list. It also checks that the programs in `tests/refused/` are refused. The x86-64 machine needs BMI1 and BMI2, for `tzcnt` and `rorx`.
+answers. It does the same with the output of six whole programs that use the C library, among them one with `setjmp`,
+signals and faults, and one that calls every function of `libm/` on 8000 numbers, whose results also have to be within 4
+units of the last place of glibc's (Python's `math`), and links a call of every function in the list. It also checks that the programs in `tests/refused/` are refused. The x86-64 machine needs BMI1 and BMI2, for `tzcnt` and `rorx`.
 
 ```bash
 python3 tests/float_model.py      # 20 seconds
@@ -196,6 +213,15 @@ zlib's three test programs, all levels, strategies and formats on 11 files of di
 Python's zlib. `--source zlib-1.3.1.tar.gz` takes an archive instead of the download, `--levels O2` only one level,
 and `--vectors` lets gcc use the vector registers.
 
+```bash
+python3 tests/run_lua.py      # a minute
+```
+
+downloads the release 5.4.8 of [Lua](https://www.lua.org) and its test suite, checks their SHA-256, compiles the
+interpreter with `-O2`, translates it along with `libm/`, and runs the suite with the original and with the translation:
+both have to pass it and print the same, apart from times and the seeds of random numbers. `--source` and `--tests` take
+the archives instead of the downloads, and `--levels O2,O0` more settings of gcc.
+
 ## What is where
 
 | Path | Content |
@@ -207,25 +233,20 @@ and `--vectors` lets gcc use the vector registers.
 | `X86Arm/Library.lean` | the theorem about programs that call a library |
 | `X86Arm/CLibrary.lean`, `runtime/x86_library.s`, `runtime/x86_library.c` | the functions of the C library, and the way to them |
 | `runtime/x86_setjmp.s` | `setjmp` and `longjmp` for translated code |
+| `libm/` | musl's `sin`, `exp`, `pow` and their kin, compiled to x86-64 assembly, to translate along with a program; `libm/src` is the C, `libm/build.py` compiles it |
 | `runtime/x86_call.s`, `runtime/x86_start.c` | call a translated function from ARM code, and start a translated `main` |
 | [`PROOF.md`](PROOF.md) | how the translation and the proof work |
 
 ## Where this could go
 
-None of this is started, apart from the instructions listed above and a first run of Lua (5).
+None of this is started, apart from the instructions listed above.
 
 1. **More of what compilers write**: the gaps listed above, each with its proof.
 2. **A theorem about the bytes of the finished file**, so that the printer, the assembler and the linker need no trust.
    This exists for one program, the Doppio port (below), but is written with Doppio's definitions.
 3. **System calls**, also there.
 4. **A run on real ARM hardware**, and measurements of speed.
-5. **Lua.** The interpreter of Lua 5.4.8, 33 files of C compiled with the options above, `-fno-builtin-fmod -fno-builtin-fmodf`
-   and `-DLUA_USE_POSIX`, is translated whole and passes its own test suite (`all.lua` with `_port=true`) under qemu, with the
-   same output as on x86-64 apart from times and the counts of random calls, once `sin`, `cos`, `tan`, `asin`, `acos`, `atan2`,
-   `sinh`, `cosh`, `tanh`, `exp`, `log`, `log2`, `log10` and `pow` are let through: a line in the list of
-   [`X86Arm/CLibrary.lean`](X86Arm/CLibrary.lean) that is not checked in, as their last bits are glibc's and may differ on ARM.
-   The ways out are an option of `x86arm` that lets them in, with the weaker statement, or a `libm` in x86-64 assembly, such
-   as musl's, translated along with the program, so that both machines run the same code.
+5. **The rest of `libm`**: `erf`, `tgamma`, `lgamma` and the Bessel functions, from musl like the rest of `libm/`.
 
 ## Where it comes from
 
@@ -235,4 +256,5 @@ first commits here still contain the whole port.
 
 ## Licence
 
-Apache License 2.0 (`LICENSE`).
+Apache License 2.0 (`LICENSE`). The C in `libm/src` is musl's, under the MIT licence, with parts by Sun Microsystems and Arm
+Limited under their own permissive terms: `libm/COPYRIGHT`, and the notices in the files.
