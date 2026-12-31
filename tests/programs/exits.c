@@ -180,6 +180,35 @@ static int null_function(void) {
   void (*volatile f)(void) = 0;
   return atexit(f);
 }
+static int null_on_exit(void) {
+  no_messages();
+  void (*volatile f)(int, void *) = 0;
+  return on_exit(f, 0);
+}
+static int null_at_quick(void) {
+  no_messages();
+  void (*volatile f)(void) = 0;
+  at_quick_exit(f);
+  quick_exit(21);
+}
+
+/* where a handler has its stack: rsp modulo 16, and whether it is just below the function that called exit */
+static char *leaver;
+#define STACK ({ char *sp; __asm__("movq %%rsp, %0" : "=r"(sp)); sp; })
+static void where(void) {
+  char *sp = STACK;
+  dprintf(1, "stack %d, below %d\n", (int)((uintptr_t)sp & 15), sp < leaver && leaver - sp < 100000);
+}
+static void aligned(void) { dprintf(1, "stack %d\n", (int)((uintptr_t)STACK & 15)); }
+static int where_exit(void) { atexit(where); leaver = STACK; exit(22); }
+static int where_quick(void) { at_quick_exit(where); leaver = STACK; quick_exit(23); }
+static int where_signal(void) { atexit(aligned); signal(SIGUSR1, on_signal); raise(SIGUSR1); return 0; }
+
+/* what C++ compilers call: the handler has an argument, and the library passes the status after it */
+extern int __cxa_atexit(void (*)(void *), void *, void *);
+static void two_arguments(void *p, int s) { printf("%d %d\n", (int)(intptr_t)p, s); }
+static int cxa(void) { __cxa_atexit((void (*)(void *))two_arguments, (void *)77, 0); return 24; }
+
 static int overflow_status(void) { on_exit(status, "large"); exit(0x12345678); }
 
 static void child(const char *what, int (*f)(void)) {
@@ -218,6 +247,12 @@ int main(void) {
   child("fork", forks);
   child("null", null_function);
   child("large status", overflow_status);
+  child("null for on_exit", null_on_exit);
+  child("null for at_quick_exit", null_at_quick);
+  child("stack at exit", where_exit);
+  child("stack at quick_exit", where_quick);
+  child("stack at exit in a signal", where_signal);
+  child("__cxa_atexit", cxa);
   count = 0;
   atexit(one);
   on_exit(last, &end);

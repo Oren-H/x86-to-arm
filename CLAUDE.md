@@ -76,6 +76,7 @@ python3 tests/floats.py           # makes tests/floats.s and tests/floats.h
 python3 tests/small.py            # makes tests/small.s
 python3 tests/parity.py           # makes tests/parity.s and tests/parity.h
 python3 tests/atomics.py          # makes tests/atomics.s and tests/atomics.h
+python3 tests/mutate_runtime.py   # would the tests notice a bug in runtime/? a quarter of an hour, less with JOBS=4; after a change there. FILE ... for some
 ```
 
 Setup: `elan` (it installs the Lean of `lean-toolchain`), and

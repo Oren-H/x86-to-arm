@@ -90,15 +90,23 @@ x86_longjmp:
 
     // void __longjmp_chk(jmp_buf env, int val): longjmp with the check of glibc that the frame of the setjmp has not
     // returned, which is where rsp was then is not below where it is now. That says something only of two places on one
-    // stack: a handler of a signal has a stack of its own, above or below the program's. So a jump is refused only if
-    // both places are on the stack of the program, which x86_start.c made
+    // stack, and here a handler of a signal has a stack of its own, above or below the program's, and a handler of
+    // atexit may have one. What shows which calls still run is `sp`: translated code leaves it alone, and each call of
+    // translated code by the library, of a handler or a comparison, has it lower. So
+    //   sp then < sp now: the setjmp was in such a call that has returned. Refused
+    //   sp then = sp now: both in the same call, so on one stack, and the places are compared
+    //   sp then > sp now: from such a call out of it. The places are compared if both are on the stack that x86_start.c
+    //     made, where a comparison of qsort runs too. Else the jump is allowed, also in the rare case that glibc refuses:
+    //     from a comparison to a function that has returned, both in one handler
     .globl x86_longjmp_chk
     .type x86_longjmp_chk, %function
 x86_longjmp_chk:
+    ldr x16, [x7, #64]
+    mov x17, sp
+    cmp x17, x16
     ldr x16, [x7, #8]
-    cmp x4, x16
-    b.ls x86_longjmp
-    // here x16 < x4, so both are on it if low <= x16 and x4 <= high
+    b.hi 2f
+    b.eq 1f
     adrp x17, x86_stack_low
     ldr x17, [x17, #:lo12:x86_stack_low]
     cmp x16, x17
@@ -107,6 +115,8 @@ x86_longjmp_chk:
     ldr x17, [x17, #:lo12:x86_stack_high]
     cmp x4, x17
     b.hi x86_longjmp
-    bl x86_longjmp_fail     // in x86_library.c; does not return
+1:  cmp x4, x16
+    b.ls x86_longjmp
+2:  bl x86_longjmp_fail     // in x86_library.c; does not return
     .size x86_longjmp_chk, . - x86_longjmp_chk
     .section .note.GNU-stack,"",%progbits

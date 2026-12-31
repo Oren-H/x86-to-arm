@@ -228,9 +228,14 @@ output of eight programs that use the C library, one of them with `setjmp` and `
 out of a handler of a signal, with signals, and with faults in a child process, one with handlers of `atexit` and its kin at every way to end, one where a handler changes the atomic variables that the program is changing, and one that calls every function of `libm/`,
 musl's `sin`, `exp`, `pow`, `erf`, `tgamma`, the Bessel functions and their kin translated along with it, on 13000 numbers at the edges and at random: the results
 have to be the same in every bit on the two machines, and within 4 units of the last place of glibc's, or, for the Bessel functions, close to an integral for J and to the Wronskian for Y. Changed instructions put into the translation by hand were noticed nearly
-always; those that were not and that somebody looked at made no difference to a result. The same with each single
-instruction of `runtime/x86_library.s` and `runtime/x86_call.s` left out: four of 96 were not noticed, two frame pointers
-and twice the last arguments, which no function on the list and none in the tests has.
+always; those that were not and that somebody looked at made no difference to a result.
+
+`tests/mutate_runtime.py` asks the same about `runtime/`, of which no theorem speaks: it leaves out each single instruction of the
+`.s` files in turn, and makes 106 small changes to `x86_library.c`, and runs the test programs with that. Not noticed were four of the 96
+instructions of `x86_library.s` and `x86_call.s`, two frame pointers and twice the last arguments, which no function on the
+list and none in the tests has; 15 of the 75 of `x86_setjmp.s`; and 15 of the 106 changes. The script has the reason for each. Most
+make no difference at all. Three instructions load registers again that `sigprocmask` may lose but that this glibc
+does not, and a handler gets no third argument, where x86-64 has one, so these the tests cannot check.
 
 `tests/float_model.py` compares `Float.lean`, `Elems.lean` and `Machine.lean` with an x86-64 processor and with qemu, one instruction
 at a time. With 1200 inputs for each of 343 instructions of x86-64 and 408 of AArch64 there was no difference. The same for 160 atomic instructions of x86-64 and 93 of AArch64, with their memory. Random C functions with floating point, compiled

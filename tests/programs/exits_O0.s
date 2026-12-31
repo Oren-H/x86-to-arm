@@ -1264,15 +1264,205 @@ null_function:
 	leave
 	ret
 	.size	null_function, .-null_function
+	.type	null_on_exit, @function
+null_on_exit:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	subq	$16, %rsp
+	call	no_messages
+	movq	$0, -8(%rbp)
+	movq	-8(%rbp), %rax
+	movl	$0, %esi
+	movq	%rax, %rdi
+	call	on_exit@PLT
+	leave
+	ret
+	.size	null_on_exit, .-null_on_exit
+	.type	null_at_quick, @function
+null_at_quick:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	subq	$16, %rsp
+	call	no_messages
+	movq	$0, -8(%rbp)
+	movq	-8(%rbp), %rax
+	movq	%rax, %rdi
+	call	at_quick_exit@PLT
+	movl	$21, %edi
+	call	quick_exit@PLT
+	.size	null_at_quick, .-null_at_quick
+	.local	leaver
+	.comm	leaver,8,8
 	.section	.rodata
 .LC29:
+	.string	"stack %d, below %d\n"
+	.text
+	.type	where, @function
+where:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	subq	$16, %rsp
+#APP
+# 199 "programs/exits.c" 1
+	movq %rsp, %rax
+# 0 "" 2
+#NO_APP
+	movq	%rax, -8(%rbp)
+	movq	-8(%rbp), %rax
+	movq	%rax, -16(%rbp)
+	movq	leaver(%rip), %rax
+	cmpq	%rax, -16(%rbp)
+	jnb	.L106
+	movq	leaver(%rip), %rax
+	subq	-16(%rbp), %rax
+	cmpq	$99999, %rax
+	jg	.L106
+	movl	$1, %edx
+	jmp	.L107
+.L106:
+	movl	$0, %edx
+.L107:
+	movq	-16(%rbp), %rax
+	andl	$15, %eax
+	movl	%edx, %ecx
+	movl	%eax, %edx
+	leaq	.LC29(%rip), %rax
+	movq	%rax, %rsi
+	movl	$1, %edi
+	movl	$0, %eax
+	call	dprintf@PLT
+	nop
+	leave
+	ret
+	.size	where, .-where
+	.section	.rodata
+.LC30:
+	.string	"stack %d\n"
+	.text
+	.type	aligned, @function
+aligned:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	subq	$16, %rsp
+#APP
+# 202 "programs/exits.c" 1
+	movq %rsp, %rax
+# 0 "" 2
+#NO_APP
+	movq	%rax, -8(%rbp)
+	movq	-8(%rbp), %rax
+	andl	$15, %eax
+	movl	%eax, %edx
+	leaq	.LC30(%rip), %rax
+	movq	%rax, %rsi
+	movl	$1, %edi
+	movl	$0, %eax
+	call	dprintf@PLT
+	nop
+	leave
+	ret
+	.size	aligned, .-aligned
+	.type	where_exit, @function
+where_exit:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	subq	$16, %rsp
+	leaq	where(%rip), %rax
+	movq	%rax, %rdi
+	call	atexit@PLT
+#APP
+# 203 "programs/exits.c" 1
+	movq %rsp, %rax
+# 0 "" 2
+#NO_APP
+	movq	%rax, -8(%rbp)
+	movq	-8(%rbp), %rax
+	movq	%rax, leaver(%rip)
+	movl	$22, %edi
+	call	exit@PLT
+	.size	where_exit, .-where_exit
+	.type	where_quick, @function
+where_quick:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	subq	$16, %rsp
+	leaq	where(%rip), %rax
+	movq	%rax, %rdi
+	call	at_quick_exit@PLT
+#APP
+# 204 "programs/exits.c" 1
+	movq %rsp, %rax
+# 0 "" 2
+#NO_APP
+	movq	%rax, -8(%rbp)
+	movq	-8(%rbp), %rax
+	movq	%rax, leaver(%rip)
+	movl	$23, %edi
+	call	quick_exit@PLT
+	.size	where_quick, .-where_quick
+	.type	where_signal, @function
+where_signal:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	leaq	aligned(%rip), %rax
+	movq	%rax, %rdi
+	call	atexit@PLT
+	leaq	on_signal(%rip), %rax
+	movq	%rax, %rsi
+	movl	$10, %edi
+	call	signal@PLT
+	movl	$10, %edi
+	call	raise@PLT
+	movl	$0, %eax
+	popq	%rbp
+	ret
+	.size	where_signal, .-where_signal
+	.section	.rodata
+.LC31:
+	.string	"%d %d\n"
+	.text
+	.type	two_arguments, @function
+two_arguments:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	subq	$16, %rsp
+	movq	%rdi, -8(%rbp)
+	movl	%esi, -12(%rbp)
+	movq	-8(%rbp), %rax
+	movl	%eax, %ecx
+	movl	-12(%rbp), %eax
+	movl	%eax, %edx
+	movl	%ecx, %esi
+	leaq	.LC31(%rip), %rax
+	movq	%rax, %rdi
+	movl	$0, %eax
+	call	printf@PLT
+	nop
+	leave
+	ret
+	.size	two_arguments, .-two_arguments
+	.type	cxa, @function
+cxa:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	movl	$0, %edx
+	movl	$77, %esi
+	leaq	two_arguments(%rip), %rax
+	movq	%rax, %rdi
+	call	__cxa_atexit@PLT
+	movl	$24, %eax
+	popq	%rbp
+	ret
+	.size	cxa, .-cxa
+	.section	.rodata
+.LC32:
 	.string	"large"
 	.text
 	.type	overflow_status, @function
 overflow_status:
 	pushq	%rbp
 	movq	%rsp, %rbp
-	leaq	.LC29(%rip), %rax
+	leaq	.LC32(%rip), %rax
 	movq	%rax, %rsi
 	leaq	status(%rip), %rax
 	movq	%rax, %rdi
@@ -1281,11 +1471,11 @@ overflow_status:
 	call	exit@PLT
 	.size	overflow_status, .-overflow_status
 	.section	.rodata
-.LC30:
+.LC33:
 	.string	"-- %s\n"
-.LC31:
+.LC34:
 	.string	"exit"
-.LC32:
+.LC35:
 	.string	"%s %d\n"
 	.text
 	.type	child, @function
@@ -1297,7 +1487,7 @@ child:
 	movq	%rsi, -32(%rbp)
 	movq	-24(%rbp), %rax
 	movq	%rax, %rsi
-	leaq	.LC30(%rip), %rax
+	leaq	.LC33(%rip), %rax
 	movq	%rax, %rdi
 	movl	$0, %eax
 	call	printf@PLT
@@ -1307,12 +1497,12 @@ child:
 	call	fork@PLT
 	movl	%eax, -4(%rbp)
 	cmpl	$0, -4(%rbp)
-	jne	.L104
+	jne	.L118
 	movq	-32(%rbp), %rax
 	call	*%rax
 	movl	%eax, %edi
 	call	exit@PLT
-.L104:
+.L118:
 	leaq	-8(%rbp), %rcx
 	movl	-4(%rbp), %eax
 	movl	$0, %edx
@@ -1324,29 +1514,29 @@ child:
 	addl	$1, %eax
 	sarb	%al
 	testb	%al, %al
-	jle	.L105
+	jle	.L119
 	movl	-8(%rbp), %eax
 	andl	$127, %eax
-	jmp	.L106
-.L105:
+	jmp	.L120
+.L119:
 	movl	-8(%rbp), %eax
 	sarl	$8, %eax
 	movzbl	%al, %eax
-.L106:
+.L120:
 	movl	-8(%rbp), %edx
 	andl	$127, %edx
 	addl	$1, %edx
 	sarb	%dl
 	testb	%dl, %dl
-	jle	.L107
+	jle	.L121
 	leaq	.LC22(%rip), %rcx
-	jmp	.L108
-.L107:
-	leaq	.LC31(%rip), %rcx
-.L108:
+	jmp	.L122
+.L121:
+	leaq	.LC34(%rip), %rcx
+.L122:
 	movl	%eax, %edx
 	movq	%rcx, %rsi
-	leaq	.LC32(%rip), %rax
+	leaq	.LC35(%rip), %rax
 	movq	%rax, %rdi
 	movl	$0, %eax
 	call	printf@PLT
@@ -1355,7 +1545,7 @@ child:
 	ret
 	.size	child, .-child
 	.section	.rodata
-.LC33:
+.LC36:
 	.string	"last %d %d\n"
 	.text
 	.type	last, @function
@@ -1369,7 +1559,7 @@ last:
 	movl	(%rax), %edx
 	movl	-4(%rbp), %eax
 	movl	%eax, %esi
-	leaq	.LC33(%rip), %rax
+	leaq	.LC36(%rip), %rax
 	movq	%rax, %rdi
 	movl	$0, %eax
 	call	printf@PLT
@@ -1379,43 +1569,55 @@ last:
 	call	exit@PLT
 	.size	last, .-last
 	.section	.rodata
-.LC34:
-	.string	"return"
-.LC35:
-	.string	"_exit"
-.LC36:
-	.string	"_Exit"
 .LC37:
-	.string	"abort"
+	.string	"return"
 .LC38:
-	.string	"inside"
+	.string	"_exit"
 .LC39:
-	.string	"nested"
+	.string	"_Exit"
 .LC40:
-	.string	"below"
+	.string	"abort"
 .LC41:
-	.string	"many"
+	.string	"inside"
 .LC42:
-	.string	"deep"
+	.string	"nested"
 .LC43:
-	.string	"in a sort"
+	.string	"below"
 .LC44:
-	.string	"in a signal"
+	.string	"many"
 .LC45:
-	.string	"works"
+	.string	"deep"
 .LC46:
-	.string	"quick_exit"
+	.string	"in a sort"
 .LC47:
-	.string	"not quick"
+	.string	"in a signal"
 .LC48:
-	.string	"quick to exit"
+	.string	"works"
 .LC49:
-	.string	"fork"
+	.string	"quick_exit"
 .LC50:
-	.string	"null"
+	.string	"not quick"
 .LC51:
-	.string	"large status"
+	.string	"quick to exit"
 .LC52:
+	.string	"fork"
+.LC53:
+	.string	"null"
+.LC54:
+	.string	"large status"
+.LC55:
+	.string	"null for on_exit"
+.LC56:
+	.string	"null for at_quick_exit"
+.LC57:
+	.string	"stack at exit"
+.LC58:
+	.string	"stack at quick_exit"
+.LC59:
+	.string	"stack at exit in a signal"
+.LC60:
+	.string	"__cxa_atexit"
+.LC61:
 	.string	"main returns"
 	.text
 	.globl	main
@@ -1425,27 +1627,27 @@ main:
 	movq	%rsp, %rbp
 	leaq	mixed_return(%rip), %rax
 	movq	%rax, %rsi
-	leaq	.LC34(%rip), %rax
+	leaq	.LC37(%rip), %rax
 	movq	%rax, %rdi
 	call	child
 	leaq	mixed_exit(%rip), %rax
 	movq	%rax, %rsi
-	leaq	.LC31(%rip), %rax
+	leaq	.LC34(%rip), %rax
 	movq	%rax, %rdi
 	call	child
 	leaq	none_at_exit(%rip), %rax
 	movq	%rax, %rsi
-	leaq	.LC35(%rip), %rax
+	leaq	.LC38(%rip), %rax
 	movq	%rax, %rdi
 	call	child
 	leaq	none_at_Exit(%rip), %rax
 	movq	%rax, %rsi
-	leaq	.LC36(%rip), %rax
+	leaq	.LC39(%rip), %rax
 	movq	%rax, %rdi
 	call	child
 	leaq	none_at_abort(%rip), %rax
 	movq	%rax, %rsi
-	leaq	.LC37(%rip), %rax
+	leaq	.LC40(%rip), %rax
 	movq	%rax, %rdi
 	call	child
 	leaq	none_at_signal(%rip), %rax
@@ -1455,42 +1657,42 @@ main:
 	call	child
 	leaq	inside(%rip), %rax
 	movq	%rax, %rsi
-	leaq	.LC38(%rip), %rax
+	leaq	.LC41(%rip), %rax
 	movq	%rax, %rdi
 	call	child
 	leaq	nested(%rip), %rax
 	movq	%rax, %rsi
-	leaq	.LC39(%rip), %rax
+	leaq	.LC42(%rip), %rax
 	movq	%rax, %rdi
 	call	child
 	leaq	below(%rip), %rax
 	movq	%rax, %rsi
-	leaq	.LC40(%rip), %rax
+	leaq	.LC43(%rip), %rax
 	movq	%rax, %rdi
 	call	child
 	leaq	many(%rip), %rax
 	movq	%rax, %rsi
-	leaq	.LC41(%rip), %rax
+	leaq	.LC44(%rip), %rax
 	movq	%rax, %rdi
 	call	child
 	leaq	deep(%rip), %rax
 	movq	%rax, %rsi
-	leaq	.LC42(%rip), %rax
+	leaq	.LC45(%rip), %rax
 	movq	%rax, %rdi
 	call	child
 	leaq	in_sort(%rip), %rax
 	movq	%rax, %rsi
-	leaq	.LC43(%rip), %rax
+	leaq	.LC46(%rip), %rax
 	movq	%rax, %rdi
 	call	child
 	leaq	in_signal(%rip), %rax
 	movq	%rax, %rsi
-	leaq	.LC44(%rip), %rax
+	leaq	.LC47(%rip), %rax
 	movq	%rax, %rdi
 	call	child
 	leaq	works(%rip), %rax
 	movq	%rax, %rsi
-	leaq	.LC45(%rip), %rax
+	leaq	.LC48(%rip), %rax
 	movq	%rax, %rdi
 	call	child
 	leaq	jumps_back(%rip), %rax
@@ -1500,32 +1702,62 @@ main:
 	call	child
 	leaq	quick(%rip), %rax
 	movq	%rax, %rsi
-	leaq	.LC46(%rip), %rax
+	leaq	.LC49(%rip), %rax
 	movq	%rax, %rdi
 	call	child
 	leaq	not_quick(%rip), %rax
 	movq	%rax, %rsi
-	leaq	.LC47(%rip), %rax
+	leaq	.LC50(%rip), %rax
 	movq	%rax, %rdi
 	call	child
 	leaq	quick_to_exit(%rip), %rax
 	movq	%rax, %rsi
-	leaq	.LC48(%rip), %rax
+	leaq	.LC51(%rip), %rax
 	movq	%rax, %rdi
 	call	child
 	leaq	forks(%rip), %rax
 	movq	%rax, %rsi
-	leaq	.LC49(%rip), %rax
+	leaq	.LC52(%rip), %rax
 	movq	%rax, %rdi
 	call	child
 	leaq	null_function(%rip), %rax
 	movq	%rax, %rsi
-	leaq	.LC50(%rip), %rax
+	leaq	.LC53(%rip), %rax
 	movq	%rax, %rdi
 	call	child
 	leaq	overflow_status(%rip), %rax
 	movq	%rax, %rsi
-	leaq	.LC51(%rip), %rax
+	leaq	.LC54(%rip), %rax
+	movq	%rax, %rdi
+	call	child
+	leaq	null_on_exit(%rip), %rax
+	movq	%rax, %rsi
+	leaq	.LC55(%rip), %rax
+	movq	%rax, %rdi
+	call	child
+	leaq	null_at_quick(%rip), %rax
+	movq	%rax, %rsi
+	leaq	.LC56(%rip), %rax
+	movq	%rax, %rdi
+	call	child
+	leaq	where_exit(%rip), %rax
+	movq	%rax, %rsi
+	leaq	.LC57(%rip), %rax
+	movq	%rax, %rdi
+	call	child
+	leaq	where_quick(%rip), %rax
+	movq	%rax, %rsi
+	leaq	.LC58(%rip), %rax
+	movq	%rax, %rdi
+	call	child
+	leaq	where_signal(%rip), %rax
+	movq	%rax, %rsi
+	leaq	.LC59(%rip), %rax
+	movq	%rax, %rdi
+	call	child
+	leaq	cxa(%rip), %rax
+	movq	%rax, %rsi
+	leaq	.LC60(%rip), %rax
 	movq	%rax, %rdi
 	call	child
 	movl	$0, count(%rip)
@@ -1540,7 +1772,7 @@ main:
 	leaq	two(%rip), %rax
 	movq	%rax, %rdi
 	call	atexit@PLT
-	leaq	.LC52(%rip), %rax
+	leaq	.LC61(%rip), %rax
 	movq	%rax, %rdi
 	call	puts@PLT
 	movl	$1, %eax

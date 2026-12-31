@@ -394,36 +394,38 @@ at_end.constprop.0.isra.0:
 .LC24:
 	.string	"/dev/null"
 .LC25:
-	.string	"x86arm-link.tmp"
+	.string	"x86arm-mode.tmp"
 .LC26:
-	.string	"99999999999999999999 x"
-.LC27:
-	.string	"%ld %s %d\n"
-.LC28:
-	.string	"%Y-%m-%d %H:%M:%S"
-.LC29:
-	.string	"%s %d\n"
-.LC30:
-	.string	"kept %d %d\n"
-.LC31:
-	.string	"%lu\n"
-.LC32:
-	.string	"x"
-.LC33:
-	.string	"-a"
-.LC34:
-	.string	"-b"
-.LC35:
-	.string	"value"
-.LC36:
-	.string	"rest"
-.LC37:
-	.string	"-%c %s\n"
-.LC38:
-	.string	"ab:"
-.LC39:
 	.string	"%d\n"
+.LC27:
+	.string	"x86arm-link.tmp"
+.LC28:
+	.string	"99999999999999999999 x"
+.LC29:
+	.string	"%ld %s %d\n"
+.LC30:
+	.string	"%Y-%m-%d %H:%M:%S"
+.LC31:
+	.string	"%s %d\n"
+.LC32:
+	.string	"kept %d %d\n"
+.LC33:
+	.string	"%lu\n"
+.LC34:
+	.string	"x"
+.LC35:
+	.string	"-a"
+.LC36:
+	.string	"-b"
+.LC37:
+	.string	"value"
+.LC38:
+	.string	"rest"
+.LC39:
+	.string	"-%c %s\n"
 .LC40:
+	.string	"ab:"
+.LC41:
 	.string	"bye\n"
 	.section	.text.startup,"ax",@progbits
 	.p2align 4
@@ -815,7 +817,8 @@ main:
 	leaq	.LC24(%rip), %rbp
 	call	__printf_chk@PLT
 	imull	$77, %r13d, %edi
-	leaq	.LC38(%rip), %r12
+	leaq	.LC26(%rip), %r14
+	leaq	.LC40(%rip), %r12
 	call	__popcountdi2@PLT
 	movslq	%r13d, %rdi
 	leaq	56(%rsp), %r13
@@ -845,6 +848,27 @@ main:
 	movq	%rbp, %rdi
 	movl	$193, %esi
 	call	opening
+	movq	%rbp, %rdi
+	movl	$16386, %esi
+	call	opening
+	movl	$448, %edx
+	movq	%rbx, %rdi
+	xorl	%eax, %eax
+	movl	$65, %esi
+	call	open@PLT
+	movl	%eax, %edi
+	call	close@PLT
+	movq	%rbx, %rdi
+	movl	$1, %esi
+	call	access@PLT
+	movq	%r14, %rsi
+	movl	$2, %edi
+	movl	%eax, %edx
+	xorl	%eax, %eax
+	call	__printf_chk@PLT
+	movq	%rbx, %rdi
+	leaq	.LC27(%rip), %rbx
+	call	unlink@PLT
 	movq	%rbx, %rsi
 	movq	%rbp, %rdi
 	leaq	.LC4(%rip), %rbp
@@ -863,7 +887,7 @@ main:
 	call	__errno_location@PLT
 	leaq	40(%rsp), %rsi
 	movl	$10, %edx
-	leaq	.LC26(%rip), %rdi
+	leaq	.LC28(%rip), %rdi
 	movl	$0, (%rax)
 	movq	%rax, %rbx
 	call	__isoc23_strtol@PLT
@@ -874,7 +898,7 @@ main:
 	movq	%rax, %rdx
 	xorl	%eax, %eax
 	movl	$2, %edi
-	leaq	.LC27(%rip), %rsi
+	leaq	.LC29(%rip), %rsi
 	leaq	160(%rsp), %rbx
 	call	__printf_chk@PLT
 	leaq	104(%rsp), %rsi
@@ -883,33 +907,33 @@ main:
 	call	gmtime_r@PLT
 	movq	%rbx, %rdi
 	movl	$80, %esi
-	leaq	.LC28(%rip), %rdx
+	leaq	.LC30(%rip), %rdx
 	movq	%rax, %rcx
 	call	strftime@PLT
 	movq	%rbx, %rdx
 	movl	$2, %edi
 	xorl	%eax, %eax
 	movl	132(%rsp), %ecx
-	leaq	.LC29(%rip), %rsi
-	leaq	.LC37(%rip), %rbx
-	call	__printf_chk@PLT
-	leaq	.LC30(%rip), %rdi
-	call	kept@PLT
 	leaq	.LC31(%rip), %rsi
+	leaq	.LC39(%rip), %rbx
+	call	__printf_chk@PLT
+	leaq	.LC32(%rip), %rdi
+	call	kept@PLT
+	leaq	.LC33(%rip), %rsi
 	movl	$2, %edi
 	movq	%rax, %rdx
 	xorl	%eax, %eax
 	call	__printf_chk@PLT
-	leaq	.LC32(%rip), %rax
+	leaq	.LC34(%rip), %rax
 	movl	$0, opterr(%rip)
 	movq	%rax, 56(%rsp)
-	leaq	.LC33(%rip), %rax
-	movq	%rax, 64(%rsp)
-	leaq	.LC34(%rip), %rax
-	movq	%rax, 72(%rsp)
 	leaq	.LC35(%rip), %rax
-	movq	%rax, 80(%rsp)
+	movq	%rax, 64(%rsp)
 	leaq	.LC36(%rip), %rax
+	movq	%rax, 72(%rsp)
+	leaq	.LC37(%rip), %rax
+	movq	%rax, 80(%rsp)
+	leaq	.LC38(%rip), %rax
 	movq	%rax, 88(%rsp)
 	movq	$0, 96(%rsp)
 	jmp	.L47
@@ -930,14 +954,14 @@ main:
 	cmpl	$-1, %eax
 	jne	.L49
 	movl	optind(%rip), %edx
-	leaq	.LC39(%rip), %rsi
+	movq	%r14, %rsi
 	movl	$2, %edi
 	xorl	%eax, %eax
 	call	__printf_chk@PLT
 	movl	$4, %edx
 	movq	stderr(%rip), %rcx
 	movl	$1, %esi
-	leaq	.LC40(%rip), %rdi
+	leaq	.LC41(%rip), %rdi
 	call	fwrite@PLT
 	movq	stdout(%rip), %rdi
 	call	fflush@PLT
@@ -959,30 +983,30 @@ main:
 	.local	compared
 	.comm	compared,4,4
 	.section	.rodata.str1.1
-.LC41:
-	.string	"alpha"
 .LC42:
-	.string	"digit"
+	.string	"alpha"
 .LC43:
-	.string	"upper"
+	.string	"digit"
 .LC44:
-	.string	"space"
+	.string	"upper"
 .LC45:
+	.string	"space"
+.LC46:
 	.string	"punct"
 	.section	.data.rel.ro,"aw"
 	.align 32
 	.type	kinds, @object
 	.size	kinds, 80
 kinds:
-	.quad	.LC41
-	.quad	isalpha
 	.quad	.LC42
-	.quad	isdigit
+	.quad	isalpha
 	.quad	.LC43
-	.quad	isupper
+	.quad	isdigit
 	.quad	.LC44
-	.quad	isspace
+	.quad	isupper
 	.quad	.LC45
+	.quad	isspace
+	.quad	.LC46
 	.quad	ispunct
 	.align 16
 	.type	lengths, @object
