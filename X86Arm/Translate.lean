@@ -45,8 +45,8 @@ structure Live where
   zf : Bool := false
   sf : Bool := false
   of : Bool := false
-  /-- The parity flag. After a comparison of floating-point numbers it says that one of them is a NaN; the parity of an
-  integer result is not translated. -/
+  /-- The parity flag: that of the low 8 bits of an integer result (`trPar`). After a comparison of floating-point numbers
+  it says that one of them is a NaN. -/
   pf : Bool := false
   deriving DecidableEq, Repr, Inhabited
 
@@ -672,6 +672,47 @@ where
   /-- No flag changes: what is live after is live before. -/
   keep (c : Option (List M)) : Option (List M) := if live.sub f then c else none
 
+/-! ## The parity flag of an integer
+
+AArch64 has none, so code computes it where it is live, into `V`. That code writes the other flags, and it takes the byte
+from where the operation has left its result. -/
+
+/-- `V := ` ones are even in number among the low 8 bits of `r`; the other flags are open. The bit `i` of `0x9669` says that
+of the 4 bits of `i`. As in `bitTest` the bit goes to the top of a register, and `0 - T2` overflows if it is 1. -/
+def parityCode (r : XReg) : List M :=
+  [.lsri .W64 T1 (.reg r) 4, .alu .eor .W64 T1 (.reg T1) (.reg r), .lsli .W64 T1 (.reg T1) 60, .lsri .W64 T1 (.reg T1) 60,
+    .movz T2 0x9669 0, .alu .lsrv .W64 T2 (.reg T2) (.reg T1), .lsli .W64 T2 (.reg T2) 63, .subs .W64 .XZR .XZR (.reg T2)]
+
+/-- By how much x86-64 shifts. -/
+def shiftCount (w : Width) (v : Int64) : Nat := (v.toBitVec.setWidth 8).toNat &&& match w with | .W64 => 0x3f | _ => 0x1f
+
+/-- The register with the result of an operation that sets the parity flag by it. A shift by 0 leaves the flags alone. -/
+def parityReg {w : Width} : XOp w → Option (Reg w)
+  | .add (.reg r) _ | .sub (.reg r) _ | .adc (.reg r) _ | .sbb (.reg r) _ | .and (.reg r) _ | .or (.reg r) _ |
+    .xor (.reg r) _ | .inc (.reg r) | .dec (.reg r) | .neg (.reg r) => some r
+  | .shl (.reg r) (.imm8 (.int64 v)) | .shr (.reg r) (.imm8 (.int64 v)) | .sar (.reg r) (.imm8 (.int64 v)) =>
+    if shiftCount w v = 0 then none else some r
+  | _ => none
+
+/-- `cmp` or `test`, whose result goes to scratch for its parity. -/
+def parityCmp (lab : String → Bool) (op : Bin) {w : Width} (a : RegOrMem w) (b : Operand w) : Option (List M) := do
+  let l ← fetch lab TD a
+  let (c, x) ← fetchSrc lab b
+  let k ← binCode op w .none TD (.reg l.reg) x
+  some (c ++ l.code ++ k ++ parityCode TD)
+
+/-- An operation that sets the parity flag, where that is the only live flag after it. -/
+def trPar (lab : String → Bool) (f live : Live) {w : Width} (op : XOp w) : Option (List M) :=
+  if live ≠ { pf := true } then none else
+  match op with
+  | .cmp a b => parityCmp lab .sub a b
+  | .test a b => parityCmp lab .and a b
+  | op => do
+    let r ← parityReg op
+    let c ← trOp lab f .none op
+    let l ← fetch lab TD (.reg r)
+    some (c ++ l.code ++ parityCode l.reg)
+
 /-! ## Floating point and vectors
 
 `xmm0` to `xmm15` are `v0` to `v15`, and `v16` to `v31` are scratch. No code here writes a flag but that of a comparison. -/
@@ -933,9 +974,14 @@ def M.keepsFlags : M → Bool
   | .adds .. | .subs .. | .subsi .. | .ands .. | .adcs .. | .sbcs .. => false
   | _ => true
 
-/-- The parity flag is live after an operation on integers only if it was before, and nobody touched it. -/
+/-- After an operation that keeps the flags, the parity flag is live only if it was before, and nobody touched it. -/
 def pfOk {w : Width} (f live : Live) (op : XOp w) (c : List M) : Bool :=
   !live.pf || f.pf && keepsStatus op && c.all M.keepsFlags
+
+/-- An operation on integers. -/
+def trInt (lab : String → Bool) (f live : Live) {w : Width} (op : XOp w) : Option (List M) :=
+  if live.pf && !keepsStatus op then trPar lab f live op
+  else (trOp lab f live op).bind fun c => if pfOk f live op c then some c else none
 
 /-- One directive. `f` holds the flags that are live before it, `live` those that are live after it. -/
 def trDir (L : LabelLive) (f live : Live) (d : XDir) : Option (List ADir) :=
@@ -969,8 +1015,8 @@ def trDir (L : LabelLive) (f live : Live) (d : XDir) : Option (List ADir) :=
     | .movs true => if live.sub f then some (repeated (movsCode w)) else none
     | .stos true => if live.sub f then some (repeated (stosCode w)) else none
     | .ret => some [.instr (.base (M.pop .X30 (gpr .rsp)).arm), ins (.RET (xr _ .X30))]
-    | op => (trOp (fun l => L l = some .none) f live op).bind fun c =>
-      if c.isEmpty || !pfOk f live op c then none else some (c.map fun m => .instr (.base m.arm))
+    | op => (trInt (fun l => L l = some .none) f live op).bind fun c =>
+      if c.isEmpty then none else some (c.map fun m => .instr (.base m.arm))
   | .instr (.fp i) => (trFp (fun l => L l = some .none) f live i).bind fun c =>
     if c.isEmpty then none else some (c.map fun m => .instr m.ins)
   | _ => none

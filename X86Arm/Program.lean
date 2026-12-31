@@ -87,10 +87,8 @@ theorem dir_next (h4 : Four bs.flatten) (h : trBlocks L p = some bs)
       obtain ⟨c, h1, ht⟩ := ht
       split at ht
       · cases ht
-      · rename_i h2
-        cases ht
-        simp only [Bool.or_eq_true, not_or, Bool.not_eq_true', Bool.not_eq_true, Bool.not_eq_false] at h2
-        exact op_next hl hlt hb h1 h2.2 hr x1 x2
+      · cases ht
+        exact op_next hl hlt hb h1 hr x1 x2
   · simp only [Option.bind_eq_some_iff] at ht
     obtain ⟨c, h1, ht⟩ := ht
     split at ht

@@ -12,7 +12,7 @@ It was written for the ARM port of Doppio. That port, with its own copy of the t
 |---|---|
 | `README.md` | status, what is translated and what is not, an example, ideas for the next steps |
 | `PROOF.md` | how the translation works, the theorems, what is outside them |
-| `X86Arm/Translate.lean` | the translator itself, about 990 lines |
+| `X86Arm/Translate.lean` | the translator itself, about 1040 lines |
 
 ## Structure
 
@@ -20,7 +20,7 @@ It was written for the ARM port of Doppio. That port, with its own copy of the t
   `Machine` (the two machines with floating point and vectors; `V` are the emitted instructions on vector registers), `Access`, `MicroSound` (what they
   do), `Translate`, `XVal`, `Fetch`, `Flags`, `Compute`, `Ops`, `Ops2`, `Moves`, `MulDiv`, `SignedDiv`, `WideMul`, `Narrow`,
   `NarrowCarry`, `SmallDiv`, `Rotate`, `BitOps`, `Strings` (one kind of operation after the other), `Op` (`trOp_sim`), `Quiet` (what they
-  leave alone), `Vec`, `FloatSound`, `FloatCode`, `FloatOps` (floating point), `ElemSound`, `IntOps` (vectors of integers, `trFp_sim`), `Run`, `Layout`, `Place`, `Control`, `Indirect` (jumps and calls
+  leave alone), `Parity` (the parity flag of integers, `trInt_sim`), `Vec`, `FloatSound`, `FloatCode`, `FloatOps` (floating point), `ElemSound`, `IntOps` (vectors of integers, `trFp_sim`), `Run`, `Layout`, `Place`, `Control`, `Indirect` (jumps and calls
   through registers and memory, and the data), `Loop` (`rep`), `Program` (`translate_sound`, the main theorem),
   `WholeProgram` (`translateProgram_returns`, about what the command line runs), `Library`
   (`translateProgram_returns_lib`, about programs that call a library).
@@ -47,6 +47,7 @@ It was written for the ARM port of Doppio. That port, with its own copy of the t
   `Micro.lean` and `MicroSound.lean`; a test in a `.s` file of `tests/` and in `tests/driver.c` that uses its result and its flags; and
   the list in `README.md`. If it was an example in `tests/refused/`, take that out. A folder
   there is one program of several files.
+  Its parity flag is refused until the operation is in `parityReg`, with its case in `op_parity` (`Parity.lean`) and in `tests/parity.py`.
 - A new instruction for floating point or on vectors needs instead: its semantics in `Machine.lean` (`Elems.lean` for vectors of integers), and `V` and its semantics if it emits a new one;
   the case in `trFp`; its proof in `FloatOps.lean` or `IntOps.lean` (`trFp_sim`); reading and printing in `FloatText.lean`; a line in the lists of
   `tests/float_model.py` (x86-64) or `tests/FloatModel.lean` (AArch64) and of `tests/floats.py`; and the list in `README.md`.
@@ -69,6 +70,7 @@ python3 tests/run_zlib.py         # zlib before and after translation, two minut
 python3 tests/run_lua.py          # Lua and its test suite before and after translation, a minute; downloads them
 python3 tests/floats.py           # makes tests/floats.s and tests/floats.h
 python3 tests/small.py            # makes tests/small.s
+python3 tests/parity.py           # makes tests/parity.s and tests/parity.h
 ```
 
 Setup: `elan` (it installs the Lean of `lean-toolchain`), and

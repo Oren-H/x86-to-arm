@@ -31,6 +31,8 @@ for name, level in ("strings_c", ""), ("strings_O0", "_O0"), ("strings_Os", "_Os
     compiled[name] = ["-" + (level[1:] or "O2"), f"-DNAME(f)=f##{level}" if level else "-DNAME(f)=f", "strings_c.c"]
 for name, level in ("small_c", ""), ("small_O0", "_O0"), ("small_Os", "_Os"):
     compiled[name] = ["-" + (level[1:] or "O2"), f"-DNAME(f)=f##{level}" if level else "-DNAME(f)=f", "small_c.c"]
+for name, level in ("parity_c", ""), ("parity_O0", "_O0"), ("parity_Os", "_Os"):
+    compiled[name] = ["-" + (level[1:] or "O2"), f"-DNAME(f)=f##{level}" if level else "-DNAME(f)=f", "parity_c.c"]
 for name, level in ("floats_c", ""), ("floats_O0", "_O0"), ("floats_Os", "_Os"):
     compiled[name] = ["-" + (level[1:] or "O2"), f"-DNAME(f)=f##{level}" if level else "-DNAME(f)=f", "floats_c.c"]
 compiled["vectors_c"] = ["-O3", "-DNAME(f)=f", "vectors_c.c"]
@@ -46,7 +48,7 @@ for name in programs:
                                                 f"programs/{name}.c"]
 sources = [here / f"{n}.s"
            for n in ("hand", "rotate", "tables", "signed", "wide", "narrow", "bind_a", "bind_b", "statics", "pointers",
-                     "strings", "small", "floats", *(c for c in compiled if "/" not in c))]
+                     "strings", "small", "parity", "floats", *(c for c in compiled if "/" not in c))]
 
 
 def x86arm(files, out):
