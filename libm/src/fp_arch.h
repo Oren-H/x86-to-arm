@@ -13,6 +13,10 @@
 #define FP_ARCH_H
 #include <math.h>
 #define hidden __attribute__((__visibility__("hidden")))
+/* weak_alias is the assembler's .set, which x86arm does not translate: aliases.c has the two aliases as functions, and
+   the variable signgam, which musl calls __signgam with the alias, gets the name that <math.h> declares */
+#define weak_alias(old, new)
+#define __signgam signgam
 
 #define __rem_pio2_large __musl_rem_pio2_large
 #define __rem_pio2 __musl_rem_pio2

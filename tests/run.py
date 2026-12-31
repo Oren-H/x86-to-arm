@@ -58,34 +58,67 @@ def refused(f, d):
 
 
 def close_to_python(output):
-    """Lines `f(x) = y` and `f(x, y) = z` of mathlib whose result is not within 4 units of the last place of Python's."""
+    """Lines `f(x) = y` and `f(x, y) = z` of mathlib whose result is not within 4 units of the last place of Python's, or,
+    for the Bessel functions, which Python does not have, of an integral for J and the Wronskian for Y."""
     def key(v, f):   # the bits of v as a number of that format, in the order of the numbers
         u, = struct.unpack("<Q" if f == "d" else "<I", struct.pack("<" + f, v))
         return -(u & (1 << (63 if f == "d" else 31)) - 1) if u >> (63 if f == "d" else 31) else u
-    wrong = []
+
+    def as_float(v):
+        try:
+            return struct.unpack("<f", struct.pack("<f", v))[0]
+        except OverflowError:
+            return math.copysign(math.inf, v)
+
+    def bessel_j(n, x):   # (1/2pi) of the integral of cos(n t - x sin t) over a period: the trapezoid is exact in the limit
+        return sum(math.cos(n * t - x * math.sin(t)) for t in (2 * math.pi * k / 1024 for k in range(1024))) / 1024
+
+    doubles = ("sin cos tan asin acos atan sinh cosh tanh asinh acosh atanh exp exp2 expm1 log log2 log10 log1p cbrt erf erfc "
+               "tgamma lgamma j0 j1 y0 y1 atan2 pow hypot jn yn").split()
+    wrong, bessel = [], {}
     for line in output.splitlines():
-        m = re.fullmatch(r"(\w+?)(f?)\(([^,)]*)(?:, ([^)]*))?\) = (\S+)", line)
+        m = re.fullmatch(r"(\w+)\((-?\d+|[^,)]*)(?:, ([^)]*))?\) = (\S+)", line)
         if not m:
             continue
-        name, f, x, y, z = m.groups()
-        f = "f" if f else "d"
-        x, y, z = (float.fromhex(v.replace("-nan", "nan")) if v else None for v in (x, y, z))
+        name, x, y, z = m.groups()
+        name, f = (name[:-1], "f") if name.endswith("f") and name[:-1] in doubles else (name, "d")   # erff is erf of floats
+        order = int(x) if y is not None and re.fullmatch(r"-?\d+", x) else None   # jn(n, x)
+        if order is not None:
+            x, y = y, None
+        x, z = (float.fromhex(v.replace("-nan", "nan")) for v in (x, z))
+        if y is not None:
+            y = float.fromhex(y.replace("-nan", "nan"))
+        if name in ("j0", "j1", "y0", "y1", "jn", "yn"):
+            bessel[name[0], int(name[1]) if order is None else order, x, f] = z
+            continue
         try:
-            want = getattr(math, name)(x) if y is None else getattr(math, name)(x, y)
+            want = getattr(math, {"tgamma": "gamma"}.get(name, name))(x) if y is None else getattr(math, name)(x, y)
         except (ValueError, OverflowError):
             if math.isfinite(z):
                 wrong.append(line + ": Python refuses it")
             continue
         if f == "f":   # rounded to a float, as the function of floats gives one
-            try:
-                want, = struct.unpack("<f", struct.pack("<f", want))
-            except OverflowError:
-                want = math.copysign(math.inf, want)
+            want = as_float(want)
         if math.isnan(z) or math.isnan(want) or math.isinf(z) or math.isinf(want):
             if not (math.isnan(z) and math.isnan(want) or z == want):
                 wrong.append(f"{line}, Python {want.hex()}")
-        elif abs(key(z, f) - key(want, f)) > 4:
-            wrong.append(f"{line}, Python {want.hex()}")
+        elif abs(key(z, f) - key(want, f)) > 4 and not (name == "lgamma" and abs(z - want) < 1e-15):
+            wrong.append(f"{line}, Python {want.hex()}")   # Python's lgamma loses its last digits near its zeros 1 and 2
+    for (kind, n, x, f), z in bessel.items():
+        if not (math.isfinite(z) and abs(x) <= 200):
+            continue
+        if kind == "j":
+            want = bessel_j(n, x)
+            if f == "f":
+                want = as_float(want)
+            if abs(z - want) > (1e-13 if f == "d" else 1e-6) * max(1, abs(want)):
+                wrong.append(f"{kind}{n}({x.hex()}) = {z.hex()}, the integral gives {want.hex()}")
+        else:
+            j, j1, y1 = bessel.get(("j", n, x, f)), bessel.get(("j", n + 1, x, f)), bessel.get(("y", n + 1, x, f))
+            if x > 0 and None not in (j, j1, y1) and math.isfinite(j1) and math.isfinite(y1):
+                w = j1 * z - j * y1   # J(n+1) Y(n) - J(n) Y(n+1) = 2 / (pi x)
+                if abs(w - 2 / (math.pi * x)) > (1e-9 if f == "d" else 1e-4) * 2 / (math.pi * x):
+                    wrong.append(f"{kind}{n}({x.hex()}) = {z.hex()}: the Wronskian with J gives {w:.17g}, not {2 / (math.pi * x):.17g}")
     return wrong[:3] if wrong else []
 
 

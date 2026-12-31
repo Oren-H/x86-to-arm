@@ -1,6 +1,8 @@
 /* Every function of libm/, musl's math translated along with the program, on numbers at the edges and on pseudo-random
    ones. Results are printed with %a, so the two machines have to agree in every bit, the sign of a NaN included. run.py
-   also compares each result with Python's math, which is glibc's, within a few units of the last place. */
+   also compares each result with Python's math, which is glibc's, within a few units of the last place, and the Bessel
+   functions, which Python does not have, with an integral and the Wronskian. */
+#define _GNU_SOURCE   /* sincos */
 #include <float.h>
 #include <math.h>
 #include <stdint.h>
@@ -11,19 +13,26 @@ typedef double (*one)(double);
 typedef double (*two)(double, double);
 typedef float (*onef)(float);
 typedef float (*twof)(float, float);
+typedef double (*intone)(int, double);
+typedef float (*intonef)(int, float);
 
 static const struct { const char *name; one f; } ones[] = {
   {"sin", sin}, {"cos", cos}, {"tan", tan}, {"asin", asin}, {"acos", acos}, {"atan", atan},
   {"sinh", sinh}, {"cosh", cosh}, {"tanh", tanh}, {"asinh", asinh}, {"acosh", acosh}, {"atanh", atanh},
   {"exp", exp}, {"exp2", exp2}, {"expm1", expm1}, {"log", log}, {"log2", log2}, {"log10", log10}, {"log1p", log1p},
-  {"cbrt", cbrt}};
+  {"cbrt", cbrt}, {"erf", erf}, {"erfc", erfc}, {"tgamma", tgamma}, {"lgamma", lgamma}, {"j0", j0}, {"j1", j1}, {"y0", y0},
+  {"y1", y1}};
 static const struct { const char *name; two f; } twos[] = {{"atan2", atan2}, {"pow", pow}, {"hypot", hypot}};
 static const struct { const char *name; onef f; } onesf[] = {
   {"sinf", sinf}, {"cosf", cosf}, {"tanf", tanf}, {"asinf", asinf}, {"acosf", acosf}, {"atanf", atanf},
   {"sinhf", sinhf}, {"coshf", coshf}, {"tanhf", tanhf}, {"asinhf", asinhf}, {"acoshf", acoshf}, {"atanhf", atanhf},
   {"expf", expf}, {"exp2f", exp2f}, {"expm1f", expm1f}, {"logf", logf}, {"log2f", log2f}, {"log10f", log10f},
-  {"log1pf", log1pf}, {"cbrtf", cbrtf}};
+  {"log1pf", log1pf}, {"cbrtf", cbrtf}, {"erff", erff}, {"erfcf", erfcf}, {"tgammaf", tgammaf}, {"lgammaf", lgammaf},
+  {"j0f", j0f}, {"j1f", j1f}, {"y0f", y0f}, {"y1f", y1f}};
 static const struct { const char *name; twof f; } twosf[] = {{"atan2f", atan2f}, {"powf", powf}, {"hypotf", hypotf}};
+static const struct { const char *name; intone f; } ints[] = {{"jn", jn}, {"yn", yn}};
+static const struct { const char *name; intonef f; } intsf[] = {{"jnf", jnf}, {"ynf", ynf}};
+static const int orders[] = {0, 1, 2, 3, 5, 10, 25, 100, -1, -2, -7};
 
 /* zeros, ones, the smallest and the largest numbers, multiples of pi, where exp overflows and underflows, arguments of
    sin that take the long way of reduction, infinities and NaNs */
@@ -91,11 +100,45 @@ int main(void) {
       printf("%s(%a, %a) = %a\n", twosf[i].name, x, y, twosf[i].f(x, y));
     }
   }
+  for (size_t i = 0; i < COUNT(ints); i++)
+    for (size_t j = 0; j < COUNT(orders); j++) {
+      for (size_t k = 0; k < COUNT(edges); k++)
+        printf("%s(%d, %a) = %a\n", ints[i].name, orders[j], edges[k], ints[i].f(orders[j], edges[k]));
+      for (int k = 0; k < 20; k++) {
+        double x = any(k < 10 ? 4 : 8);
+        printf("%s(%d, %a) = %a\n", ints[i].name, orders[j], x, ints[i].f(orders[j], x));
+      }
+    }
+  for (size_t i = 0; i < COUNT(intsf); i++)
+    for (size_t j = 0; j < COUNT(orders); j++) {
+      for (size_t k = 0; k < COUNT(edges); k++) {
+        float x = (float)edges[k];
+        printf("%s(%d, %a) = %a\n", intsf[i].name, orders[j], x, intsf[i].f(orders[j], x));
+      }
+      for (int k = 0; k < 20; k++) {
+        float x = (float)any(k < 10 ? 4 : 8);
+        printf("%s(%d, %a) = %a\n", intsf[i].name, orders[j], x, intsf[i].f(orders[j], x));
+      }
+    }
+  /* the sign that lgamma leaves behind, in two ways, and sin and cos together */
+  for (size_t j = 0; j < COUNT(edges); j++) {
+    int sign = 7;
+    double r = lgamma_r(edges[j], &sign);
+    signgam = 7;
+    double l = lgamma(edges[j]);
+    printf("lgamma_r(%a) = %a with sign %d; lgamma gives %a and signgam %d\n", edges[j], r, sign, l, signgam);
+    double sn, cs;
+    float snf, csf;
+    sincos(edges[j], &sn, &cs);
+    sincosf((float)edges[j], &snf, &csf);
+    printf("sincos(%a) = %a %a, sincosf %a %a\n", edges[j], sn, cs, snf, csf);
+  }
   /* called by name, as a program does */
   double s = 0;
   for (int k = 0; k < 40; k++) {
     double x = any(3);
-    s += sin(x) * cos(x) + exp(x) * log(fabs(x) + 1) + pow(fabs(x), 0.5) - atan2(x, 1) + (double)sinf((float)x);
+    s += sin(x) * cos(x) + exp(x) * log(fabs(x) + 1) + pow(fabs(x), 0.5) - atan2(x, 1) + (double)sinf((float)x)
+         + erf(x) * tgamma(fabs(x) + 1) + j0(x) + jn(3, x) + lgamma(x);
   }
   printf("by name %a\n", s);
   return 0;

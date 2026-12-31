@@ -39,7 +39,17 @@ any:
 	.string	"%s(%a) = %a\n"
 .LC2:
 	.string	"%s(%a, %a) = %a\n"
+.LC3:
+	.string	"%s(%d, %a) = %a\n"
+	.section	.rodata.str1.8,"aMS",@progbits,1
+	.align 8
+.LC4:
+	.string	"lgamma_r(%a) = %a with sign %d; lgamma gives %a and signgam %d\n"
+	.align 8
 .LC5:
+	.string	"sincos(%a) = %a %a, sincosf %a %a\n"
+	.section	.rodata.str1.1
+.LC8:
 	.string	"by name %a\n"
 	.section	.text.startup,"ax",@progbits
 	.p2align 4
@@ -51,26 +61,28 @@ main:
 	pushq	%r13
 	leaq	ones(%rip), %r13
 	pushq	%r12
-	leaq	320(%r13), %r15
+	leaq	448(%r13), %r14
 	pushq	%rbp
 	pushq	%rbx
 	leaq	.LC1(%rip), %rbx
-	subq	$40, %rsp
+	subq	$88, %rsp
 	.p2align 4,,10
 	.p2align 3
 .L4:
-	leaq	edges(%rip), %r14
+	leaq	edges(%rip), %rax
+	movq	%rax, 16(%rsp)
+	movq	%rax, %r15
 	.p2align 4,,10
 	.p2align 3
 .L5:
-	movsd	(%r14), %xmm2
+	movsd	(%r15), %xmm2
 	movq	8(%r13), %rbp
-	addq	$8, %r14
+	addq	$8, %r15
 	movapd	%xmm2, %xmm0
-	movsd	%xmm2, (%rsp)
+	movsd	%xmm2, 8(%rsp)
 	call	*%rbp
 	movq	0(%r13), %r12
-	movsd	(%rsp), %xmm2
+	movsd	8(%rsp), %xmm2
 	movq	%rbx, %rsi
 	movapd	%xmm0, %xmm1
 	movl	$2, %edi
@@ -79,20 +91,20 @@ main:
 	movq	%r12, %rdx
 	call	__printf_chk@PLT
 	leaq	472+edges(%rip), %rax
-	cmpq	%rax, %r14
+	cmpq	%rax, %r15
 	jne	.L5
-	xorl	%r14d, %r14d
+	xorl	%r15d, %r15d
 	.p2align 4,,10
 	.p2align 3
 .L8:
-	cmpl	$29, %r14d
+	cmpl	$29, %r15d
 	jle	.L6
 	movl	$40, %edi
-	addl	$1, %r14d
+	addl	$1, %r15d
 	call	any
-	movsd	%xmm0, (%rsp)
+	movsd	%xmm0, 8(%rsp)
 	call	*%rbp
-	movsd	(%rsp), %xmm2
+	movsd	8(%rsp), %xmm2
 	movq	%r12, %rdx
 	movq	%rbx, %rsi
 	movapd	%xmm0, %xmm1
@@ -100,117 +112,120 @@ main:
 	movl	$2, %eax
 	movapd	%xmm2, %xmm0
 	call	__printf_chk@PLT
-	cmpl	$60, %r14d
+	cmpl	$60, %r15d
 	jne	.L8
 	addq	$16, %r13
-	cmpq	%r15, %r13
+	cmpq	%r14, %r13
 	jne	.L4
-	leaq	edges(%rip), %rax
-	leaq	twos(%rip), %r15
-	leaq	480(%rax), %r13
+	movq	16(%rsp), %r8
+	leaq	twos(%rip), %r14
+	leaq	480(%r8), %r13
+	movq	%r8, 32(%rsp)
+	movq	%r13, 24(%rsp)
 .L9:
-	leaq	edges(%rip), %rax
-	movq	%rax, 16(%rsp)
+	movq	32(%rsp), %r15
 	.p2align 4,,10
 	.p2align 3
 .L16:
-	leaq	edges(%rip), %r14
+	movq	32(%rsp), %r13
 	.p2align 4,,10
 	.p2align 3
 .L10:
-	movq	16(%rsp), %rax
-	movsd	(%r14), %xmm1
-	addq	$24, %r14
-	movq	8(%r15), %rbp
-	movsd	(%rax), %xmm3
-	movsd	%xmm1, 8(%rsp)
+	movsd	0(%r13), %xmm1
+	movsd	(%r15), %xmm3
+	addq	$24, %r13
+	movq	8(%r14), %rbp
+	movsd	%xmm1, 16(%rsp)
 	movapd	%xmm3, %xmm0
-	movsd	%xmm3, (%rsp)
+	movsd	%xmm3, 8(%rsp)
 	call	*%rbp
-	movq	(%r15), %r12
-	movsd	(%rsp), %xmm3
+	movq	(%r14), %r12
+	movsd	8(%rsp), %xmm3
 	movl	$2, %edi
-	movsd	8(%rsp), %xmm1
+	movsd	16(%rsp), %xmm1
 	movapd	%xmm0, %xmm2
 	movl	$3, %eax
 	leaq	.LC2(%rip), %rsi
 	movapd	%xmm3, %xmm0
 	movq	%r12, %rdx
 	call	__printf_chk@PLT
-	cmpq	%r13, %r14
+	movq	24(%rsp), %rax
+	cmpq	%rax, %r13
 	jne	.L10
-	addq	$24, 16(%rsp)
-	movq	16(%rsp), %rax
-	cmpq	%r13, %rax
+	addq	$24, %r15
+	cmpq	%rax, %r15
 	jne	.L16
-	xorl	%r14d, %r14d
+	xorl	%r15d, %r15d
 	.p2align 4,,10
 	.p2align 3
 .L11:
-	cmpl	$49, %r14d
+	cmpl	$49, %r15d
 	jg	.L12
-.L48:
+.L70:
 	movl	$4, %edi
-	addl	$1, %r14d
+	addl	$1, %r15d
 	call	any
-	movsd	%xmm0, (%rsp)
+	movq	%xmm0, %r13
 	call	any
 	movapd	%xmm0, %xmm1
 	movsd	%xmm0, 8(%rsp)
-	movsd	(%rsp), %xmm0
+	movq	%r13, %xmm0
 	call	*%rbp
 	movsd	8(%rsp), %xmm1
 	movq	%r12, %rdx
 	movl	$2, %edi
 	movapd	%xmm0, %xmm2
-	movsd	(%rsp), %xmm0
 	leaq	.LC2(%rip), %rsi
+	movq	%r13, %xmm0
 	movl	$3, %eax
 	call	__printf_chk@PLT
-	cmpl	$49, %r14d
-	jle	.L48
+	cmpl	$49, %r15d
+	jle	.L70
 .L12:
 	movl	$40, %edi
-	addl	$1, %r14d
+	addl	$1, %r15d
 	call	any
 	movl	$10, %edi
-	movsd	%xmm0, (%rsp)
+	movq	%xmm0, %r13
 	call	any
 	movapd	%xmm0, %xmm1
 	movsd	%xmm0, 8(%rsp)
-	movsd	(%rsp), %xmm0
+	movq	%r13, %xmm0
 	call	*%rbp
 	movsd	8(%rsp), %xmm1
 	movq	%r12, %rdx
 	movl	$2, %edi
 	movapd	%xmm0, %xmm2
-	movsd	(%rsp), %xmm0
 	leaq	.LC2(%rip), %rsi
+	movq	%r13, %xmm0
 	movl	$3, %eax
 	call	__printf_chk@PLT
-	cmpl	$100, %r14d
+	cmpl	$100, %r15d
 	jne	.L11
-	addq	$16, %r15
+	addq	$16, %r14
 	leaq	48+twos(%rip), %rax
-	cmpq	%rax, %r15
+	cmpq	%rax, %r14
 	jne	.L9
-	leaq	onesf(%rip), %r15
+	movq	32(%rsp), %r8
+	leaq	onesf(%rip), %r14
+	leaq	44+edgesf(%rip), %r15
+	movq	%r8, 16(%rsp)
 	.p2align 4,,10
 	.p2align 3
 .L22:
-	leaq	edges(%rip), %rcx
+	movq	16(%rsp), %r13
 	.p2align 4,,10
 	.p2align 3
 .L17:
 	pxor	%xmm2, %xmm2
-	movq	%rcx, 8(%rsp)
-	movq	8(%r15), %rbp
-	cvtsd2ss	(%rcx), %xmm2
+	movq	8(%r14), %rbp
+	addq	$8, %r13
+	cvtsd2ss	-8(%r13), %xmm2
 	movaps	%xmm2, %xmm0
-	movss	%xmm2, (%rsp)
+	movss	%xmm2, 8(%rsp)
 	call	*%rbp
-	movq	(%r15), %r12
-	movss	(%rsp), %xmm2
+	movq	(%r14), %r12
+	movss	8(%rsp), %xmm2
 	movq	%rbx, %rsi
 	movaps	%xmm0, %xmm1
 	movl	$2, %edi
@@ -220,21 +235,19 @@ main:
 	cvtss2sd	%xmm2, %xmm0
 	cvtss2sd	%xmm1, %xmm1
 	call	__printf_chk@PLT
-	movq	8(%rsp), %rcx
 	leaq	472+edges(%rip), %rax
-	addq	$8, %rcx
-	cmpq	%rax, %rcx
+	cmpq	%rax, %r13
 	jne	.L17
-	leaq	edgesf(%rip), %r14
+	leaq	edgesf(%rip), %r13
 	.p2align 4,,10
 	.p2align 3
 .L18:
-	movss	(%r14), %xmm2
-	addq	$4, %r14
+	movss	0(%r13), %xmm2
+	addq	$4, %r13
 	movaps	%xmm2, %xmm0
-	movss	%xmm2, (%rsp)
+	movss	%xmm2, 8(%rsp)
 	call	*%rbp
-	movss	(%rsp), %xmm2
+	movss	8(%rsp), %xmm2
 	movq	%r12, %rdx
 	movq	%rbx, %rsi
 	movaps	%xmm0, %xmm1
@@ -244,24 +257,23 @@ main:
 	cvtss2sd	%xmm2, %xmm0
 	cvtss2sd	%xmm1, %xmm1
 	call	__printf_chk@PLT
-	leaq	44+edgesf(%rip), %rax
-	cmpq	%r14, %rax
+	cmpq	%r15, %r13
 	jne	.L18
-	xorl	%r14d, %r14d
+	xorl	%r13d, %r13d
 	.p2align 4,,10
 	.p2align 3
 .L21:
-	cmpl	$29, %r14d
+	cmpl	$29, %r13d
 	jle	.L19
 	movl	$40, %edi
 	pxor	%xmm2, %xmm2
-	addl	$1, %r14d
+	addl	$1, %r13d
 	call	any
 	cvtsd2ss	%xmm0, %xmm2
 	movaps	%xmm2, %xmm0
-	movss	%xmm2, (%rsp)
+	movss	%xmm2, 8(%rsp)
 	call	*%rbp
-	movss	(%rsp), %xmm2
+	movss	8(%rsp), %xmm2
 	movq	%r12, %rdx
 	movq	%rbx, %rsi
 	movaps	%xmm0, %xmm1
@@ -271,66 +283,69 @@ main:
 	cvtss2sd	%xmm2, %xmm0
 	cvtss2sd	%xmm1, %xmm1
 	call	__printf_chk@PLT
-	cmpl	$60, %r14d
+	cmpl	$60, %r13d
 	jne	.L21
-	addq	$16, %r15
-	leaq	320+onesf(%rip), %rax
-	cmpq	%rax, %r15
+	addq	$16, %r14
+	leaq	448+onesf(%rip), %rax
+	cmpq	%rax, %r14
 	jne	.L22
+	movq	16(%rsp), %r8
+	movq	24(%rsp), %r13
 	leaq	twosf(%rip), %r12
+	movq	%r8, 32(%rsp)
 .L23:
 	leaq	24+edges(%rip), %r14
-	pxor	%xmm0, %xmm0
+	pxor	%xmm2, %xmm2
+	movq	%r14, %rbx
 	.p2align 4,,10
 	.p2align 3
 .L30:
-	pxor	%xmm4, %xmm4
-	pxor	%xmm5, %xmm5
-	leaq	edges(%rip), %r15
-	cvtsd2ss	%xmm0, %xmm4
-	cvtss2sd	%xmm4, %xmm5
-	movss	%xmm4, 8(%rsp)
-	movsd	%xmm5, 16(%rsp)
+	pxor	%xmm6, %xmm6
+	movq	32(%rsp), %r15
+	cvtsd2ss	%xmm2, %xmm2
+	movss	%xmm2, 24(%rsp)
+	cvtss2sd	%xmm2, %xmm6
+	movsd	%xmm6, 16(%rsp)
 	.p2align 4,,10
 	.p2align 3
 .L24:
 	pxor	%xmm1, %xmm1
-	movq	8(%r12), %rbx
-	movss	8(%rsp), %xmm0
+	movq	8(%r12), %rbp
+	movss	24(%rsp), %xmm0
 	addq	$24, %r15
 	cvtsd2ss	-24(%r15), %xmm1
-	movss	%xmm1, (%rsp)
-	call	*%rbx
-	movq	(%r12), %rbp
+	movss	%xmm1, 8(%rsp)
+	call	*%rbp
+	movq	(%r12), %r14
 	pxor	%xmm2, %xmm2
-	movss	(%rsp), %xmm1
+	movss	8(%rsp), %xmm1
 	cvtss2sd	%xmm0, %xmm2
 	movsd	16(%rsp), %xmm0
 	movl	$2, %edi
 	leaq	.LC2(%rip), %rsi
-	movq	%rbp, %rdx
+	movq	%r14, %rdx
 	movl	$3, %eax
 	cvtss2sd	%xmm1, %xmm1
 	call	__printf_chk@PLT
 	cmpq	%r13, %r15
 	jne	.L24
-	cmpq	%r13, %r14
-	je	.L34
-	movsd	(%r14), %xmm0
-	addq	$24, %r14
+	cmpq	%r13, %rbx
+	je	.L52
+	movsd	(%rbx), %xmm2
+	addq	$24, %rbx
 	jmp	.L30
 	.p2align 4,,10
 	.p2align 3
 .L19:
 	movl	$4, %edi
 	pxor	%xmm2, %xmm2
-	addl	$1, %r14d
+	addl	$1, %r13d
 	call	any
 	cvtsd2ss	%xmm0, %xmm2
 	movaps	%xmm2, %xmm0
-	movss	%xmm2, (%rsp)
+	movss	%xmm2, 8(%rsp)
 	call	*%rbp
-	movss	(%rsp), %xmm2
+	movss	8(%rsp), %xmm2
 	movq	%r12, %rdx
 	movq	%rbx, %rsi
 	movaps	%xmm0, %xmm1
@@ -345,11 +360,11 @@ main:
 	.p2align 3
 .L6:
 	movl	$4, %edi
-	addl	$1, %r14d
+	addl	$1, %r15d
 	call	any
-	movsd	%xmm0, (%rsp)
+	movsd	%xmm0, 8(%rsp)
 	call	*%rbp
-	movsd	(%rsp), %xmm2
+	movsd	8(%rsp), %xmm2
 	movq	%r12, %rdx
 	movq	%rbx, %rsi
 	movapd	%xmm0, %xmm1
@@ -358,7 +373,9 @@ main:
 	movapd	%xmm2, %xmm0
 	call	__printf_chk@PLT
 	jmp	.L8
-.L34:
+.L52:
+	movq	%rbp, %rbx
+	movq	%r14, %rbp
 	xorl	%r14d, %r14d
 	.p2align 4,,10
 	.p2align 3
@@ -366,27 +383,27 @@ main:
 	cmpl	$49, %r14d
 	jle	.L26
 	movl	$40, %edi
-	pxor	%xmm4, %xmm4
+	pxor	%xmm5, %xmm5
 	pxor	%xmm1, %xmm1
 	addl	$1, %r14d
 	call	any
 	movl	$10, %edi
-	cvtsd2ss	%xmm0, %xmm4
+	cvtsd2ss	%xmm0, %xmm5
 	call	any
-	movd	%xmm4, %r15d
+	movd	%xmm5, %r15d
 	cvtsd2ss	%xmm0, %xmm1
-	movaps	%xmm4, %xmm0
-	movss	%xmm1, (%rsp)
+	movaps	%xmm5, %xmm0
+	movss	%xmm1, 8(%rsp)
 	call	*%rbx
-	movss	(%rsp), %xmm1
-	movd	%r15d, %xmm5
+	movss	8(%rsp), %xmm1
+	movd	%r15d, %xmm6
 	movq	%rbp, %rdx
 	movaps	%xmm0, %xmm2
 	leaq	.LC2(%rip), %rsi
 	pxor	%xmm0, %xmm0
 	movl	$2, %edi
 	movl	$3, %eax
-	cvtss2sd	%xmm5, %xmm0
+	cvtss2sd	%xmm6, %xmm0
 	cvtss2sd	%xmm2, %xmm2
 	cvtss2sd	%xmm1, %xmm1
 	call	__printf_chk@PLT
@@ -396,63 +413,289 @@ main:
 	leaq	48+twosf(%rip), %rax
 	cmpq	%rax, %r12
 	jne	.L23
-	movq	$0x000000000, (%rsp)
+	movq	32(%rsp), %r8
+	leaq	ints(%rip), %r15
+	leaq	.LC3(%rip), %rbp
+.L36:
+	leaq	orders(%rip), %rax
+	movq	%r8, 24(%rsp)
+	movq	%rax, 16(%rsp)
+	.p2align 4,,10
+	.p2align 3
+.L38:
+	movq	24(%rsp), %r14
+	.p2align 4,,10
+	.p2align 3
+.L31:
+	movq	16(%rsp), %rax
+	movsd	(%r14), %xmm2
+	addq	$8, %r14
+	movq	8(%r15), %r12
+	movl	(%rax), %ebx
+	movapd	%xmm2, %xmm0
+	movsd	%xmm2, 8(%rsp)
+	movl	%ebx, %edi
+	call	*%r12
+	movq	(%r15), %r13
+	movsd	8(%rsp), %xmm2
+	movl	%ebx, %ecx
+	movapd	%xmm0, %xmm1
+	movq	%rbp, %rsi
+	movl	$2, %edi
+	movl	$2, %eax
+	movapd	%xmm2, %xmm0
+	movq	%r13, %rdx
+	call	__printf_chk@PLT
+	leaq	472+edges(%rip), %rax
+	cmpq	%rax, %r14
+	jne	.L31
+	xorl	%r14d, %r14d
+	.p2align 4,,10
+	.p2align 3
+.L34:
+	cmpl	$9, %r14d
+	jle	.L32
+	movl	$8, %edi
+	addl	$1, %r14d
+	call	any
+	movl	%ebx, %edi
+	movsd	%xmm0, 8(%rsp)
+	call	*%r12
+	movsd	8(%rsp), %xmm2
+	movl	%ebx, %ecx
+	movq	%r13, %rdx
+	movapd	%xmm0, %xmm1
+	movq	%rbp, %rsi
+	movl	$2, %edi
+	movl	$2, %eax
+	movapd	%xmm2, %xmm0
+	call	__printf_chk@PLT
+	cmpl	$20, %r14d
+	jne	.L34
+	addq	$4, 16(%rsp)
+	movq	16(%rsp), %rax
+	leaq	44+orders(%rip), %rcx
+	cmpq	%rax, %rcx
+	jne	.L38
+	addq	$16, %r15
+	leaq	32+ints(%rip), %rax
+	movq	24(%rsp), %r8
+	cmpq	%rax, %r15
+	jne	.L36
+	leaq	intsf(%rip), %r15
+	movq	%r15, %r14
+.L37:
+	leaq	orders(%rip), %rax
+	movq	%r8, 24(%rsp)
+	movq	%rax, 16(%rsp)
+	.p2align 4,,10
+	.p2align 3
+.L45:
+	movq	24(%rsp), %r15
+	.p2align 4,,10
+	.p2align 3
+.L39:
+	movq	16(%rsp), %rax
+	pxor	%xmm2, %xmm2
+	movq	8(%r14), %r12
+	addq	$8, %r15
+	cvtsd2ss	-8(%r15), %xmm2
+	movaps	%xmm2, %xmm0
+	movss	%xmm2, 8(%rsp)
+	movl	(%rax), %ebx
+	movl	%ebx, %edi
+	call	*%r12
+	movq	(%r14), %r13
+	movss	8(%rsp), %xmm2
+	movl	%ebx, %ecx
+	movaps	%xmm0, %xmm1
+	movq	%rbp, %rsi
+	pxor	%xmm0, %xmm0
+	movl	$2, %edi
+	movq	%r13, %rdx
+	movl	$2, %eax
+	cvtss2sd	%xmm2, %xmm0
+	cvtss2sd	%xmm1, %xmm1
+	call	__printf_chk@PLT
+	leaq	472+edges(%rip), %rax
+	cmpq	%rax, %r15
+	jne	.L39
+	xorl	%r15d, %r15d
+	.p2align 4,,10
+	.p2align 3
+.L42:
+	cmpl	$9, %r15d
+	jle	.L40
+	movl	$8, %edi
+	pxor	%xmm2, %xmm2
+	addl	$1, %r15d
+	call	any
+	movl	%ebx, %edi
+	cvtsd2ss	%xmm0, %xmm2
+	movaps	%xmm2, %xmm0
+	movss	%xmm2, 8(%rsp)
+	call	*%r12
+	movss	8(%rsp), %xmm2
+	movl	%ebx, %ecx
+	movq	%r13, %rdx
+	movaps	%xmm0, %xmm1
+	movq	%rbp, %rsi
+	pxor	%xmm0, %xmm0
+	movl	$2, %edi
+	movl	$2, %eax
+	cvtss2sd	%xmm2, %xmm0
+	cvtss2sd	%xmm1, %xmm1
+	call	__printf_chk@PLT
+	cmpl	$20, %r15d
+	jne	.L42
+	addq	$4, 16(%rsp)
+	movq	16(%rsp), %rax
+	leaq	44+orders(%rip), %rcx
+	cmpq	%rax, %rcx
+	jne	.L45
+	addq	$16, %r14
+	leaq	32+intsf(%rip), %rax
+	movq	24(%rsp), %r8
+	cmpq	%rax, %r14
+	jne	.L37
+	leaq	56(%rsp), %rbx
+	leaq	52(%rsp), %r14
+	movq	%rbx, 24(%rsp)
+	leaq	.LC4(%rip), %r15
+	leaq	72(%rsp), %r13
+	movq	%r8, %rbx
+	leaq	64(%rsp), %r12
+	leaq	60(%rsp), %rbp
+	.p2align 4,,10
+	.p2align 3
+.L44:
+	movsd	(%rbx), %xmm5
+	movq	%r14, %rdi
+	movl	$7, 52(%rsp)
+	addq	$8, %rbx
+	movapd	%xmm5, %xmm0
+	movsd	%xmm5, 8(%rsp)
+	call	lgamma_r@PLT
+	movl	$7, signgam(%rip)
+	movsd	%xmm0, 16(%rsp)
+	movsd	8(%rsp), %xmm0
+	call	lgamma@PLT
+	movl	signgam(%rip), %ecx
+	movl	52(%rsp), %edx
+	movq	%r15, %rsi
+	movapd	%xmm0, %xmm2
+	movsd	16(%rsp), %xmm1
+	movsd	8(%rsp), %xmm0
+	movl	$2, %edi
+	movl	$3, %eax
+	call	__printf_chk@PLT
+	movsd	8(%rsp), %xmm0
+	movq	%r13, %rsi
+	movq	%r12, %rdi
+	call	sincos@PLT
+	movq	24(%rsp), %rdi
+	movq	%rbp, %rsi
+	pxor	%xmm0, %xmm0
+	cvtsd2ss	8(%rsp), %xmm0
+	call	sincosf@PLT
+	movsd	72(%rsp), %xmm2
+	movsd	64(%rsp), %xmm1
+	pxor	%xmm4, %xmm4
+	movsd	8(%rsp), %xmm0
+	pxor	%xmm3, %xmm3
+	movl	$2, %edi
+	leaq	.LC5(%rip), %rsi
+	movl	$5, %eax
+	cvtss2sd	60(%rsp), %xmm4
+	cvtss2sd	56(%rsp), %xmm3
+	call	__printf_chk@PLT
+	leaq	472+edges(%rip), %rax
+	cmpq	%rax, %rbx
+	jne	.L44
+	movq	$0x000000000, 8(%rsp)
 	movl	$40, %r12d
 	.p2align 4,,10
 	.p2align 3
-.L29:
+.L46:
 	movl	$3, %edi
 	call	any
 	movq	%xmm0, %rbx
 	call	sin@PLT
-	movsd	%xmm0, 8(%rsp)
-	movq	%rbx, %xmm0
-	call	cos@PLT
-	movsd	8(%rsp), %xmm6
-	mulsd	%xmm0, %xmm6
-	movq	%rbx, %xmm0
-	movsd	%xmm6, 8(%rsp)
-	call	exp@PLT
 	movsd	%xmm0, 16(%rsp)
 	movq	%rbx, %xmm0
-	call	fabs@PLT
-	movsd	.LC3(%rip), %xmm7
-	movsd	%xmm0, 24(%rsp)
-	addsd	%xmm0, %xmm7
-	movapd	%xmm7, %xmm0
-	call	log@PLT
-	mulsd	16(%rsp), %xmm0
-	movsd	24(%rsp), %xmm2
-	addsd	8(%rsp), %xmm0
-	movsd	.LC4(%rip), %xmm1
-	movsd	%xmm0, 8(%rsp)
-	movapd	%xmm2, %xmm0
-	call	pow@PLT
-	movsd	8(%rsp), %xmm5
-	movsd	.LC3(%rip), %xmm1
-	addsd	%xmm0, %xmm5
+	call	cos@PLT
+	movsd	16(%rsp), %xmm7
+	mulsd	%xmm0, %xmm7
 	movq	%rbx, %xmm0
-	movq	%xmm5, %rbp
+	movsd	%xmm7, 16(%rsp)
+	call	exp@PLT
+	movsd	%xmm0, 24(%rsp)
+	movq	%rbx, %xmm0
+	call	fabs@PLT
+	movsd	.LC6(%rip), %xmm3
+	movsd	%xmm0, 40(%rsp)
+	addsd	%xmm0, %xmm3
+	movapd	%xmm3, %xmm0
+	movsd	%xmm3, 32(%rsp)
+	call	log@PLT
+	movsd	24(%rsp), %xmm1
+	movsd	40(%rsp), %xmm2
+	mulsd	%xmm0, %xmm1
+	movapd	%xmm2, %xmm0
+	addsd	16(%rsp), %xmm1
+	movsd	%xmm1, 16(%rsp)
+	movsd	.LC7(%rip), %xmm1
+	call	pow@PLT
+	addsd	16(%rsp), %xmm0
+	movsd	.LC6(%rip), %xmm1
+	movq	%xmm0, %rbp
+	movq	%rbx, %xmm0
 	call	atan2@PLT
-	movq	%rbp, %xmm6
-	movq	%rbx, %xmm7
-	subsd	%xmm0, %xmm6
+	movq	%rbp, %xmm4
+	movq	%rbx, %xmm5
+	subsd	%xmm0, %xmm4
 	pxor	%xmm0, %xmm0
-	cvtsd2ss	%xmm7, %xmm0
-	movsd	%xmm6, 8(%rsp)
+	cvtsd2ss	%xmm5, %xmm0
+	movsd	%xmm4, 16(%rsp)
 	call	sinf@PLT
-	cvtss2sd	%xmm0, %xmm0
-	addsd	8(%rsp), %xmm0
-	addsd	(%rsp), %xmm0
-	movsd	%xmm0, (%rsp)
+	pxor	%xmm1, %xmm1
+	cvtss2sd	%xmm0, %xmm1
+	addsd	16(%rsp), %xmm1
+	movq	%rbx, %xmm0
+	movsd	%xmm1, 16(%rsp)
+	call	erf@PLT
+	movsd	32(%rsp), %xmm3
+	movsd	%xmm0, 24(%rsp)
+	movapd	%xmm3, %xmm0
+	call	tgamma@PLT
+	movsd	24(%rsp), %xmm7
+	movsd	16(%rsp), %xmm4
+	mulsd	%xmm0, %xmm7
+	movq	%rbx, %xmm0
+	addsd	%xmm7, %xmm4
+	movsd	%xmm4, 16(%rsp)
+	call	j0@PLT
+	addsd	16(%rsp), %xmm0
+	movl	$3, %edi
+	movsd	%xmm0, 16(%rsp)
+	movq	%rbx, %xmm0
+	call	jn@PLT
+	addsd	16(%rsp), %xmm0
+	movsd	%xmm0, 16(%rsp)
+	movq	%rbx, %xmm0
+	call	lgamma@PLT
+	movsd	16(%rsp), %xmm1
+	addsd	%xmm0, %xmm1
+	addsd	8(%rsp), %xmm1
+	movsd	%xmm1, 8(%rsp)
 	subl	$1, %r12d
-	jne	.L29
-	movsd	(%rsp), %xmm0
+	jne	.L46
+	movsd	8(%rsp), %xmm0
 	movl	$2, %edi
 	movl	$1, %eax
-	leaq	.LC5(%rip), %rsi
+	leaq	.LC8(%rip), %rsi
 	call	__printf_chk@PLT
-	addq	$40, %rsp
+	addq	$88, %rsp
 	xorl	%eax, %eax
 	popq	%rbx
 	popq	%rbp
@@ -463,28 +706,71 @@ main:
 	ret
 	.p2align 4,,10
 	.p2align 3
+.L40:
+	movl	$4, %edi
+	pxor	%xmm2, %xmm2
+	addl	$1, %r15d
+	call	any
+	movl	%ebx, %edi
+	cvtsd2ss	%xmm0, %xmm2
+	movaps	%xmm2, %xmm0
+	movss	%xmm2, 8(%rsp)
+	call	*%r12
+	movss	8(%rsp), %xmm2
+	movl	%ebx, %ecx
+	movq	%r13, %rdx
+	movaps	%xmm0, %xmm1
+	movq	%rbp, %rsi
+	pxor	%xmm0, %xmm0
+	movl	$2, %edi
+	movl	$2, %eax
+	cvtss2sd	%xmm2, %xmm0
+	cvtss2sd	%xmm1, %xmm1
+	call	__printf_chk@PLT
+	jmp	.L42
+	.p2align 4,,10
+	.p2align 3
+.L32:
+	movl	$4, %edi
+	addl	$1, %r14d
+	call	any
+	movl	%ebx, %edi
+	movsd	%xmm0, 8(%rsp)
+	call	*%r12
+	movsd	8(%rsp), %xmm2
+	movl	%ebx, %ecx
+	movq	%r13, %rdx
+	movapd	%xmm0, %xmm1
+	movq	%rbp, %rsi
+	movl	$2, %edi
+	movl	$2, %eax
+	movapd	%xmm2, %xmm0
+	call	__printf_chk@PLT
+	jmp	.L34
+	.p2align 4,,10
+	.p2align 3
 .L26:
 	movl	$4, %edi
-	pxor	%xmm6, %xmm6
+	pxor	%xmm7, %xmm7
 	pxor	%xmm1, %xmm1
 	addl	$1, %r14d
 	call	any
-	cvtsd2ss	%xmm0, %xmm6
+	cvtsd2ss	%xmm0, %xmm7
 	call	any
-	movd	%xmm6, %r15d
+	movd	%xmm7, %r15d
 	cvtsd2ss	%xmm0, %xmm1
-	movaps	%xmm6, %xmm0
-	movss	%xmm1, (%rsp)
+	movaps	%xmm7, %xmm0
+	movss	%xmm1, 8(%rsp)
 	call	*%rbx
-	movss	(%rsp), %xmm1
-	movd	%r15d, %xmm7
+	movss	8(%rsp), %xmm1
+	movd	%r15d, %xmm4
 	movq	%rbp, %rdx
 	movaps	%xmm0, %xmm2
 	leaq	.LC2(%rip), %rsi
 	pxor	%xmm0, %xmm0
 	movl	$2, %edi
 	movl	$3, %eax
-	cvtss2sd	%xmm7, %xmm0
+	cvtss2sd	%xmm4, %xmm0
 	cvtss2sd	%xmm2, %xmm2
 	cvtss2sd	%xmm1, %xmm1
 	call	__printf_chk@PLT
@@ -634,221 +920,328 @@ edges:
 	.long	2146959360
 	.long	0
 	.long	-524288
+	.align 32
+	.type	orders, @object
+	.size	orders, 44
+orders:
+	.long	0
+	.long	1
+	.long	2
+	.long	3
+	.long	5
+	.long	10
+	.long	25
+	.long	100
+	.long	-1
+	.long	-2
+	.long	-7
 	.section	.rodata.str1.1
-.LC6:
-	.string	"atan2f"
-.LC7:
-	.string	"powf"
-.LC8:
-	.string	"hypotf"
+.LC9:
+	.string	"jnf"
+.LC10:
+	.string	"ynf"
 	.section	.data.rel.ro,"aw"
+	.align 32
+	.type	intsf, @object
+	.size	intsf, 32
+intsf:
+	.quad	.LC9
+	.quad	jnf
+	.quad	.LC10
+	.quad	ynf
+	.section	.rodata.str1.1
+.LC11:
+	.string	"jn"
+.LC12:
+	.string	"yn"
+	.section	.data.rel.ro
+	.align 32
+	.type	ints, @object
+	.size	ints, 32
+ints:
+	.quad	.LC11
+	.quad	jn
+	.quad	.LC12
+	.quad	yn
+	.section	.rodata.str1.1
+.LC13:
+	.string	"atan2f"
+.LC14:
+	.string	"powf"
+.LC15:
+	.string	"hypotf"
+	.section	.data.rel.ro
 	.align 32
 	.type	twosf, @object
 	.size	twosf, 48
 twosf:
-	.quad	.LC6
+	.quad	.LC13
 	.quad	atan2f
-	.quad	.LC7
+	.quad	.LC14
 	.quad	powf
-	.quad	.LC8
+	.quad	.LC15
 	.quad	hypotf
 	.section	.rodata.str1.1
-.LC9:
-	.string	"sinf"
-.LC10:
-	.string	"cosf"
-.LC11:
-	.string	"tanf"
-.LC12:
-	.string	"asinf"
-.LC13:
-	.string	"acosf"
-.LC14:
-	.string	"atanf"
-.LC15:
-	.string	"sinhf"
 .LC16:
-	.string	"coshf"
+	.string	"sinf"
 .LC17:
-	.string	"tanhf"
+	.string	"cosf"
 .LC18:
-	.string	"asinhf"
+	.string	"tanf"
 .LC19:
-	.string	"acoshf"
+	.string	"asinf"
 .LC20:
-	.string	"atanhf"
+	.string	"acosf"
 .LC21:
-	.string	"expf"
+	.string	"atanf"
 .LC22:
-	.string	"exp2f"
+	.string	"sinhf"
 .LC23:
-	.string	"expm1f"
+	.string	"coshf"
 .LC24:
-	.string	"logf"
+	.string	"tanhf"
 .LC25:
-	.string	"log2f"
+	.string	"asinhf"
 .LC26:
-	.string	"log10f"
+	.string	"acoshf"
 .LC27:
-	.string	"log1pf"
+	.string	"atanhf"
 .LC28:
+	.string	"expf"
+.LC29:
+	.string	"exp2f"
+.LC30:
+	.string	"expm1f"
+.LC31:
+	.string	"logf"
+.LC32:
+	.string	"log2f"
+.LC33:
+	.string	"log10f"
+.LC34:
+	.string	"log1pf"
+.LC35:
 	.string	"cbrtf"
+.LC36:
+	.string	"erff"
+.LC37:
+	.string	"erfcf"
+.LC38:
+	.string	"tgammaf"
+.LC39:
+	.string	"lgammaf"
+.LC40:
+	.string	"j0f"
+.LC41:
+	.string	"j1f"
+.LC42:
+	.string	"y0f"
+.LC43:
+	.string	"y1f"
 	.section	.data.rel.ro
 	.align 32
 	.type	onesf, @object
-	.size	onesf, 320
+	.size	onesf, 448
 onesf:
-	.quad	.LC9
-	.quad	sinf
-	.quad	.LC10
-	.quad	cosf
-	.quad	.LC11
-	.quad	tanf
-	.quad	.LC12
-	.quad	asinf
-	.quad	.LC13
-	.quad	acosf
-	.quad	.LC14
-	.quad	atanf
-	.quad	.LC15
-	.quad	sinhf
 	.quad	.LC16
-	.quad	coshf
+	.quad	sinf
 	.quad	.LC17
-	.quad	tanhf
+	.quad	cosf
 	.quad	.LC18
-	.quad	asinhf
+	.quad	tanf
 	.quad	.LC19
-	.quad	acoshf
+	.quad	asinf
 	.quad	.LC20
-	.quad	atanhf
+	.quad	acosf
 	.quad	.LC21
-	.quad	expf
+	.quad	atanf
 	.quad	.LC22
-	.quad	exp2f
+	.quad	sinhf
 	.quad	.LC23
-	.quad	expm1f
+	.quad	coshf
 	.quad	.LC24
-	.quad	logf
+	.quad	tanhf
 	.quad	.LC25
-	.quad	log2f
+	.quad	asinhf
 	.quad	.LC26
-	.quad	log10f
+	.quad	acoshf
 	.quad	.LC27
-	.quad	log1pf
+	.quad	atanhf
 	.quad	.LC28
+	.quad	expf
+	.quad	.LC29
+	.quad	exp2f
+	.quad	.LC30
+	.quad	expm1f
+	.quad	.LC31
+	.quad	logf
+	.quad	.LC32
+	.quad	log2f
+	.quad	.LC33
+	.quad	log10f
+	.quad	.LC34
+	.quad	log1pf
+	.quad	.LC35
 	.quad	cbrtf
+	.quad	.LC36
+	.quad	erff
+	.quad	.LC37
+	.quad	erfcf
+	.quad	.LC38
+	.quad	tgammaf
+	.quad	.LC39
+	.quad	lgammaf
+	.quad	.LC40
+	.quad	j0f
+	.quad	.LC41
+	.quad	j1f
+	.quad	.LC42
+	.quad	y0f
+	.quad	.LC43
+	.quad	y1f
 	.section	.rodata.str1.1
-.LC29:
+.LC44:
 	.string	"atan2"
-.LC30:
+.LC45:
 	.string	"pow"
-.LC31:
+.LC46:
 	.string	"hypot"
 	.section	.data.rel.ro
 	.align 32
 	.type	twos, @object
 	.size	twos, 48
 twos:
-	.quad	.LC29
+	.quad	.LC44
 	.quad	atan2
-	.quad	.LC30
+	.quad	.LC45
 	.quad	pow
-	.quad	.LC31
+	.quad	.LC46
 	.quad	hypot
 	.section	.rodata.str1.1
-.LC32:
-	.string	"sin"
-.LC33:
-	.string	"cos"
-.LC34:
-	.string	"tan"
-.LC35:
-	.string	"asin"
-.LC36:
-	.string	"acos"
-.LC37:
-	.string	"atan"
-.LC38:
-	.string	"sinh"
-.LC39:
-	.string	"cosh"
-.LC40:
-	.string	"tanh"
-.LC41:
-	.string	"asinh"
-.LC42:
-	.string	"acosh"
-.LC43:
-	.string	"atanh"
-.LC44:
-	.string	"exp"
-.LC45:
-	.string	"exp2"
-.LC46:
-	.string	"expm1"
 .LC47:
-	.string	"log"
+	.string	"sin"
 .LC48:
-	.string	"log2"
+	.string	"cos"
 .LC49:
-	.string	"log10"
+	.string	"tan"
 .LC50:
-	.string	"log1p"
+	.string	"asin"
 .LC51:
+	.string	"acos"
+.LC52:
+	.string	"atan"
+.LC53:
+	.string	"sinh"
+.LC54:
+	.string	"cosh"
+.LC55:
+	.string	"tanh"
+.LC56:
+	.string	"asinh"
+.LC57:
+	.string	"acosh"
+.LC58:
+	.string	"atanh"
+.LC59:
+	.string	"exp"
+.LC60:
+	.string	"exp2"
+.LC61:
+	.string	"expm1"
+.LC62:
+	.string	"log"
+.LC63:
+	.string	"log2"
+.LC64:
+	.string	"log10"
+.LC65:
+	.string	"log1p"
+.LC66:
 	.string	"cbrt"
+.LC67:
+	.string	"erf"
+.LC68:
+	.string	"erfc"
+.LC69:
+	.string	"tgamma"
+.LC70:
+	.string	"lgamma"
+.LC71:
+	.string	"j0"
+.LC72:
+	.string	"j1"
+.LC73:
+	.string	"y0"
+.LC74:
+	.string	"y1"
 	.section	.data.rel.ro
 	.align 32
 	.type	ones, @object
-	.size	ones, 320
+	.size	ones, 448
 ones:
-	.quad	.LC32
-	.quad	sin
-	.quad	.LC33
-	.quad	cos
-	.quad	.LC34
-	.quad	tan
-	.quad	.LC35
-	.quad	asin
-	.quad	.LC36
-	.quad	acos
-	.quad	.LC37
-	.quad	atan
-	.quad	.LC38
-	.quad	sinh
-	.quad	.LC39
-	.quad	cosh
-	.quad	.LC40
-	.quad	tanh
-	.quad	.LC41
-	.quad	asinh
-	.quad	.LC42
-	.quad	acosh
-	.quad	.LC43
-	.quad	atanh
-	.quad	.LC44
-	.quad	exp
-	.quad	.LC45
-	.quad	exp2
-	.quad	.LC46
-	.quad	expm1
 	.quad	.LC47
-	.quad	log
+	.quad	sin
 	.quad	.LC48
-	.quad	log2
+	.quad	cos
 	.quad	.LC49
-	.quad	log10
+	.quad	tan
 	.quad	.LC50
-	.quad	log1p
+	.quad	asin
 	.quad	.LC51
+	.quad	acos
+	.quad	.LC52
+	.quad	atan
+	.quad	.LC53
+	.quad	sinh
+	.quad	.LC54
+	.quad	cosh
+	.quad	.LC55
+	.quad	tanh
+	.quad	.LC56
+	.quad	asinh
+	.quad	.LC57
+	.quad	acosh
+	.quad	.LC58
+	.quad	atanh
+	.quad	.LC59
+	.quad	exp
+	.quad	.LC60
+	.quad	exp2
+	.quad	.LC61
+	.quad	expm1
+	.quad	.LC62
+	.quad	log
+	.quad	.LC63
+	.quad	log2
+	.quad	.LC64
+	.quad	log10
+	.quad	.LC65
+	.quad	log1p
+	.quad	.LC66
 	.quad	cbrt
+	.quad	.LC67
+	.quad	erf
+	.quad	.LC68
+	.quad	erfc
+	.quad	.LC69
+	.quad	tgamma
+	.quad	.LC70
+	.quad	lgamma
+	.quad	.LC71
+	.quad	j0
+	.quad	.LC72
+	.quad	j1
+	.quad	.LC73
+	.quad	y0
+	.quad	.LC74
+	.quad	y1
 	.section	.rodata.cst8,"aM",@progbits,8
 	.align 8
-.LC3:
+.LC6:
 	.long	0
 	.long	1072693248
 	.align 8
-.LC4:
+.LC7:
 	.long	0
 	.long	1071644672
 	.ident	"GCC: (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0"

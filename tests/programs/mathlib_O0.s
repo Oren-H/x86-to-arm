@@ -41,10 +41,26 @@
 	.string	"log1p"
 .LC19:
 	.string	"cbrt"
+.LC20:
+	.string	"erf"
+.LC21:
+	.string	"erfc"
+.LC22:
+	.string	"tgamma"
+.LC23:
+	.string	"lgamma"
+.LC24:
+	.string	"j0"
+.LC25:
+	.string	"j1"
+.LC26:
+	.string	"y0"
+.LC27:
+	.string	"y1"
 	.section	.data.rel.ro,"aw"
 	.align 32
 	.type	ones, @object
-	.size	ones, 320
+	.size	ones, 448
 ones:
 	.quad	.LC0
 	.quad	sin
@@ -86,129 +102,220 @@ ones:
 	.quad	log1p
 	.quad	.LC19
 	.quad	cbrt
+	.quad	.LC20
+	.quad	erf
+	.quad	.LC21
+	.quad	erfc
+	.quad	.LC22
+	.quad	tgamma
+	.quad	.LC23
+	.quad	lgamma
+	.quad	.LC24
+	.quad	j0
+	.quad	.LC25
+	.quad	j1
+	.quad	.LC26
+	.quad	y0
+	.quad	.LC27
+	.quad	y1
 	.section	.rodata
-.LC20:
+.LC28:
 	.string	"atan2"
-.LC21:
+.LC29:
 	.string	"pow"
-.LC22:
+.LC30:
 	.string	"hypot"
 	.section	.data.rel.ro
 	.align 32
 	.type	twos, @object
 	.size	twos, 48
 twos:
-	.quad	.LC20
+	.quad	.LC28
 	.quad	atan2
-	.quad	.LC21
+	.quad	.LC29
 	.quad	pow
-	.quad	.LC22
+	.quad	.LC30
 	.quad	hypot
 	.section	.rodata
-.LC23:
-	.string	"sinf"
-.LC24:
-	.string	"cosf"
-.LC25:
-	.string	"tanf"
-.LC26:
-	.string	"asinf"
-.LC27:
-	.string	"acosf"
-.LC28:
-	.string	"atanf"
-.LC29:
-	.string	"sinhf"
-.LC30:
-	.string	"coshf"
 .LC31:
-	.string	"tanhf"
+	.string	"sinf"
 .LC32:
-	.string	"asinhf"
+	.string	"cosf"
 .LC33:
-	.string	"acoshf"
+	.string	"tanf"
 .LC34:
-	.string	"atanhf"
+	.string	"asinf"
 .LC35:
-	.string	"expf"
+	.string	"acosf"
 .LC36:
-	.string	"exp2f"
+	.string	"atanf"
 .LC37:
-	.string	"expm1f"
+	.string	"sinhf"
 .LC38:
-	.string	"logf"
+	.string	"coshf"
 .LC39:
-	.string	"log2f"
+	.string	"tanhf"
 .LC40:
-	.string	"log10f"
+	.string	"asinhf"
 .LC41:
-	.string	"log1pf"
+	.string	"acoshf"
 .LC42:
+	.string	"atanhf"
+.LC43:
+	.string	"expf"
+.LC44:
+	.string	"exp2f"
+.LC45:
+	.string	"expm1f"
+.LC46:
+	.string	"logf"
+.LC47:
+	.string	"log2f"
+.LC48:
+	.string	"log10f"
+.LC49:
+	.string	"log1pf"
+.LC50:
 	.string	"cbrtf"
+.LC51:
+	.string	"erff"
+.LC52:
+	.string	"erfcf"
+.LC53:
+	.string	"tgammaf"
+.LC54:
+	.string	"lgammaf"
+.LC55:
+	.string	"j0f"
+.LC56:
+	.string	"j1f"
+.LC57:
+	.string	"y0f"
+.LC58:
+	.string	"y1f"
 	.section	.data.rel.ro
 	.align 32
 	.type	onesf, @object
-	.size	onesf, 320
+	.size	onesf, 448
 onesf:
-	.quad	.LC23
-	.quad	sinf
-	.quad	.LC24
-	.quad	cosf
-	.quad	.LC25
-	.quad	tanf
-	.quad	.LC26
-	.quad	asinf
-	.quad	.LC27
-	.quad	acosf
-	.quad	.LC28
-	.quad	atanf
-	.quad	.LC29
-	.quad	sinhf
-	.quad	.LC30
-	.quad	coshf
 	.quad	.LC31
-	.quad	tanhf
+	.quad	sinf
 	.quad	.LC32
-	.quad	asinhf
+	.quad	cosf
 	.quad	.LC33
-	.quad	acoshf
+	.quad	tanf
 	.quad	.LC34
-	.quad	atanhf
+	.quad	asinf
 	.quad	.LC35
-	.quad	expf
+	.quad	acosf
 	.quad	.LC36
-	.quad	exp2f
+	.quad	atanf
 	.quad	.LC37
-	.quad	expm1f
+	.quad	sinhf
 	.quad	.LC38
-	.quad	logf
+	.quad	coshf
 	.quad	.LC39
-	.quad	log2f
+	.quad	tanhf
 	.quad	.LC40
-	.quad	log10f
+	.quad	asinhf
 	.quad	.LC41
-	.quad	log1pf
+	.quad	acoshf
 	.quad	.LC42
+	.quad	atanhf
+	.quad	.LC43
+	.quad	expf
+	.quad	.LC44
+	.quad	exp2f
+	.quad	.LC45
+	.quad	expm1f
+	.quad	.LC46
+	.quad	logf
+	.quad	.LC47
+	.quad	log2f
+	.quad	.LC48
+	.quad	log10f
+	.quad	.LC49
+	.quad	log1pf
+	.quad	.LC50
 	.quad	cbrtf
+	.quad	.LC51
+	.quad	erff
+	.quad	.LC52
+	.quad	erfcf
+	.quad	.LC53
+	.quad	tgammaf
+	.quad	.LC54
+	.quad	lgammaf
+	.quad	.LC55
+	.quad	j0f
+	.quad	.LC56
+	.quad	j1f
+	.quad	.LC57
+	.quad	y0f
+	.quad	.LC58
+	.quad	y1f
 	.section	.rodata
-.LC43:
+.LC59:
 	.string	"atan2f"
-.LC44:
+.LC60:
 	.string	"powf"
-.LC45:
+.LC61:
 	.string	"hypotf"
 	.section	.data.rel.ro
 	.align 32
 	.type	twosf, @object
 	.size	twosf, 48
 twosf:
-	.quad	.LC43
+	.quad	.LC59
 	.quad	atan2f
-	.quad	.LC44
+	.quad	.LC60
 	.quad	powf
-	.quad	.LC45
+	.quad	.LC61
 	.quad	hypotf
 	.section	.rodata
+.LC62:
+	.string	"jn"
+.LC63:
+	.string	"yn"
+	.section	.data.rel.ro
+	.align 32
+	.type	ints, @object
+	.size	ints, 32
+ints:
+	.quad	.LC62
+	.quad	jn
+	.quad	.LC63
+	.quad	yn
+	.section	.rodata
+.LC64:
+	.string	"jnf"
+.LC65:
+	.string	"ynf"
+	.section	.data.rel.ro
+	.align 32
+	.type	intsf, @object
+	.size	intsf, 32
+intsf:
+	.quad	.LC64
+	.quad	jnf
+	.quad	.LC65
+	.quad	ynf
+	.section	.rodata
+	.align 32
+	.type	orders, @object
+	.size	orders, 44
+orders:
+	.long	0
+	.long	1
+	.long	2
+	.long	3
+	.long	5
+	.long	10
+	.long	25
+	.long	100
+	.long	-1
+	.long	-2
+	.long	-7
 	.align 32
 	.type	edges, @object
 	.size	edges, 472
@@ -417,11 +524,19 @@ any:
 	ret
 	.size	any, .-any
 	.section	.rodata
-.LC46:
+.LC66:
 	.string	"%s(%a) = %a\n"
-.LC47:
+.LC67:
 	.string	"%s(%a, %a) = %a\n"
-.LC51:
+.LC68:
+	.string	"%s(%d, %a) = %a\n"
+	.align 8
+.LC69:
+	.string	"lgamma_r(%a) = %a with sign %d; lgamma gives %a and signgam %d\n"
+	.align 8
+.LC70:
+	.string	"sincos(%a) = %a %a, sincosf %a %a\n"
+.LC74:
 	.string	"by name %a\n"
 	.text
 	.globl	main
@@ -429,7 +544,7 @@ any:
 main:
 	pushq	%rbp
 	movq	%rsp, %rbp
-	subq	$208, %rsp
+	subq	$352, %rsp
 	movq	$0, -8(%rbp)
 	jmp	.L6
 .L13:
@@ -460,7 +575,7 @@ main:
 	movq	%rcx, %xmm1
 	movq	%rdx, %xmm0
 	movq	%rax, %rsi
-	leaq	.LC46(%rip), %rax
+	leaq	.LC66(%rip), %rax
 	movq	%rax, %rdi
 	movl	$2, %eax
 	call	printf@PLT
@@ -481,13 +596,13 @@ main:
 	movl	%eax, %edi
 	call	any
 	movq	%xmm0, %rax
-	movq	%rax, -192(%rbp)
+	movq	%rax, -296(%rbp)
 	movq	-8(%rbp), %rax
 	salq	$4, %rax
 	movq	%rax, %rdx
 	leaq	8+ones(%rip), %rax
 	movq	(%rdx,%rax), %rdx
-	movq	-192(%rbp), %rax
+	movq	-296(%rbp), %rax
 	movq	%rax, %xmm0
 	call	*%rdx
 	movq	%xmm0, %rcx
@@ -496,11 +611,11 @@ main:
 	movq	%rax, %rdx
 	leaq	ones(%rip), %rax
 	movq	(%rdx,%rax), %rax
-	movq	-192(%rbp), %rdx
+	movq	-296(%rbp), %rdx
 	movq	%rcx, %xmm1
 	movq	%rdx, %xmm0
 	movq	%rax, %rsi
-	leaq	.LC46(%rip), %rax
+	leaq	.LC66(%rip), %rax
 	movq	%rax, %rdi
 	movl	$2, %eax
 	call	printf@PLT
@@ -510,7 +625,7 @@ main:
 	jle	.L12
 	addq	$1, -8(%rbp)
 .L6:
-	cmpq	$19, -8(%rbp)
+	cmpq	$27, -8(%rbp)
 	jbe	.L13
 	movq	$0, -32(%rbp)
 	jmp	.L14
@@ -555,7 +670,7 @@ main:
 	movapd	%xmm0, %xmm1
 	movq	%rdx, %xmm0
 	movq	%rax, %rsi
-	leaq	.LC47(%rip), %rax
+	leaq	.LC67(%rip), %rax
 	movq	%rax, %rdi
 	movl	$3, %eax
 	call	printf@PLT
@@ -580,7 +695,7 @@ main:
 	movl	%eax, %edi
 	call	any
 	movq	%xmm0, %rax
-	movq	%rax, -176(%rbp)
+	movq	%rax, -280(%rbp)
 	cmpl	$49, -52(%rbp)
 	jg	.L22
 	movl	$4, %eax
@@ -591,14 +706,14 @@ main:
 	movl	%eax, %edi
 	call	any
 	movq	%xmm0, %rax
-	movq	%rax, -184(%rbp)
+	movq	%rax, -288(%rbp)
 	movq	-32(%rbp), %rax
 	salq	$4, %rax
 	movq	%rax, %rdx
 	leaq	8+twos(%rip), %rax
 	movq	(%rdx,%rax), %rdx
-	movsd	-184(%rbp), %xmm0
-	movq	-176(%rbp), %rax
+	movsd	-288(%rbp), %xmm0
+	movq	-280(%rbp), %rax
 	movapd	%xmm0, %xmm1
 	movq	%rax, %xmm0
 	call	*%rdx
@@ -608,13 +723,13 @@ main:
 	movq	%rax, %rdx
 	leaq	twos(%rip), %rax
 	movq	(%rdx,%rax), %rax
-	movsd	-184(%rbp), %xmm0
-	movq	-176(%rbp), %rdx
+	movsd	-288(%rbp), %xmm0
+	movq	-280(%rbp), %rdx
 	movq	%rcx, %xmm2
 	movapd	%xmm0, %xmm1
 	movq	%rdx, %xmm0
 	movq	%rax, %rsi
-	leaq	.LC47(%rip), %rax
+	leaq	.LC67(%rip), %rax
 	movq	%rax, %rdi
 	movl	$3, %eax
 	call	printf@PLT
@@ -637,19 +752,19 @@ main:
 	leaq	edges(%rip), %rax
 	movsd	(%rdx,%rax), %xmm0
 	cvtsd2ss	%xmm0, %xmm0
-	movss	%xmm0, -168(%rbp)
+	movss	%xmm0, -272(%rbp)
 	movq	-64(%rbp), %rax
 	salq	$4, %rax
 	movq	%rax, %rdx
 	leaq	8+onesf(%rip), %rax
 	movq	(%rdx,%rax), %rdx
-	movl	-168(%rbp), %eax
+	movl	-272(%rbp), %eax
 	movd	%eax, %xmm0
 	call	*%rdx
 	cvtss2sd	%xmm0, %xmm0
-	pxor	%xmm7, %xmm7
-	cvtss2sd	-168(%rbp), %xmm7
-	movq	%xmm7, %rdx
+	pxor	%xmm6, %xmm6
+	cvtss2sd	-272(%rbp), %xmm6
+	movq	%xmm6, %rdx
 	movq	-64(%rbp), %rax
 	salq	$4, %rax
 	movq	%rax, %rcx
@@ -658,7 +773,7 @@ main:
 	movapd	%xmm0, %xmm1
 	movq	%rdx, %xmm0
 	movq	%rax, %rsi
-	leaq	.LC46(%rip), %rax
+	leaq	.LC66(%rip), %rax
 	movq	%rax, %rdi
 	movl	$2, %eax
 	call	printf@PLT
@@ -685,9 +800,9 @@ main:
 	leaq	0(,%rax,4), %rdx
 	leaq	edgesf(%rip), %rax
 	movss	(%rdx,%rax), %xmm1
-	pxor	%xmm6, %xmm6
-	cvtss2sd	%xmm1, %xmm6
-	movq	%xmm6, %rdx
+	pxor	%xmm4, %xmm4
+	cvtss2sd	%xmm1, %xmm4
+	movq	%xmm4, %rdx
 	movq	-64(%rbp), %rax
 	salq	$4, %rax
 	movq	%rax, %rcx
@@ -696,7 +811,7 @@ main:
 	movapd	%xmm0, %xmm1
 	movq	%rdx, %xmm0
 	movq	%rax, %rsi
-	leaq	.LC46(%rip), %rax
+	leaq	.LC66(%rip), %rax
 	movq	%rax, %rdi
 	movl	$2, %eax
 	call	printf@PLT
@@ -717,19 +832,19 @@ main:
 	movl	%eax, %edi
 	call	any
 	cvtsd2ss	%xmm0, %xmm0
-	movss	%xmm0, -164(%rbp)
+	movss	%xmm0, -268(%rbp)
 	movq	-64(%rbp), %rax
 	salq	$4, %rax
 	movq	%rax, %rdx
 	leaq	8+onesf(%rip), %rax
 	movq	(%rdx,%rax), %rdx
-	movl	-164(%rbp), %eax
+	movl	-268(%rbp), %eax
 	movd	%eax, %xmm0
 	call	*%rdx
 	cvtss2sd	%xmm0, %xmm0
-	pxor	%xmm7, %xmm7
-	cvtss2sd	-164(%rbp), %xmm7
-	movq	%xmm7, %rdx
+	pxor	%xmm3, %xmm3
+	cvtss2sd	-268(%rbp), %xmm3
+	movq	%xmm3, %rdx
 	movq	-64(%rbp), %rax
 	salq	$4, %rax
 	movq	%rax, %rcx
@@ -738,7 +853,7 @@ main:
 	movapd	%xmm0, %xmm1
 	movq	%rdx, %xmm0
 	movq	%rax, %rsi
-	leaq	.LC46(%rip), %rax
+	leaq	.LC66(%rip), %rax
 	movq	%rax, %rdi
 	movl	$2, %eax
 	call	printf@PLT
@@ -748,7 +863,7 @@ main:
 	jle	.L34
 	addq	$1, -64(%rbp)
 .L26:
-	cmpq	$19, -64(%rbp)
+	cmpq	$27, -64(%rbp)
 	jbe	.L35
 	movq	$0, -96(%rbp)
 	jmp	.L36
@@ -764,30 +879,30 @@ main:
 	leaq	edges(%rip), %rax
 	movsd	(%rdx,%rax), %xmm0
 	cvtsd2ss	%xmm0, %xmm0
-	movss	%xmm0, -156(%rbp)
+	movss	%xmm0, -260(%rbp)
 	movq	-112(%rbp), %rax
 	leaq	0(,%rax,8), %rdx
 	leaq	edges(%rip), %rax
 	movsd	(%rdx,%rax), %xmm0
 	cvtsd2ss	%xmm0, %xmm0
-	movss	%xmm0, -160(%rbp)
+	movss	%xmm0, -264(%rbp)
 	movq	-96(%rbp), %rax
 	salq	$4, %rax
 	movq	%rax, %rdx
 	leaq	8+twosf(%rip), %rax
 	movq	(%rdx,%rax), %rdx
-	movss	-160(%rbp), %xmm0
-	movl	-156(%rbp), %eax
+	movss	-264(%rbp), %xmm0
+	movl	-260(%rbp), %eax
 	movaps	%xmm0, %xmm1
 	movd	%eax, %xmm0
 	call	*%rdx
 	pxor	%xmm1, %xmm1
 	cvtss2sd	%xmm0, %xmm1
 	pxor	%xmm0, %xmm0
-	cvtss2sd	-160(%rbp), %xmm0
-	pxor	%xmm5, %xmm5
-	cvtss2sd	-156(%rbp), %xmm5
-	movq	%xmm5, %rdx
+	cvtss2sd	-264(%rbp), %xmm0
+	pxor	%xmm6, %xmm6
+	cvtss2sd	-260(%rbp), %xmm6
+	movq	%xmm6, %rdx
 	movq	-96(%rbp), %rax
 	salq	$4, %rax
 	movq	%rax, %rcx
@@ -797,7 +912,7 @@ main:
 	movapd	%xmm0, %xmm1
 	movq	%rdx, %xmm0
 	movq	%rax, %rsi
-	leaq	.LC47(%rip), %rax
+	leaq	.LC67(%rip), %rax
 	movq	%rax, %rdi
 	movl	$3, %eax
 	call	printf@PLT
@@ -822,7 +937,7 @@ main:
 	movl	%eax, %edi
 	call	any
 	cvtsd2ss	%xmm0, %xmm0
-	movss	%xmm0, -148(%rbp)
+	movss	%xmm0, -252(%rbp)
 	cmpl	$49, -116(%rbp)
 	jg	.L44
 	movl	$4, %eax
@@ -833,23 +948,23 @@ main:
 	movl	%eax, %edi
 	call	any
 	cvtsd2ss	%xmm0, %xmm0
-	movss	%xmm0, -152(%rbp)
+	movss	%xmm0, -256(%rbp)
 	movq	-96(%rbp), %rax
 	salq	$4, %rax
 	movq	%rax, %rdx
 	leaq	8+twosf(%rip), %rax
 	movq	(%rdx,%rax), %rdx
-	movss	-152(%rbp), %xmm0
-	movl	-148(%rbp), %eax
+	movss	-256(%rbp), %xmm0
+	movl	-252(%rbp), %eax
 	movaps	%xmm0, %xmm1
 	movd	%eax, %xmm0
 	call	*%rdx
 	pxor	%xmm1, %xmm1
 	cvtss2sd	%xmm0, %xmm1
 	pxor	%xmm0, %xmm0
-	cvtss2sd	-152(%rbp), %xmm0
+	cvtss2sd	-256(%rbp), %xmm0
 	pxor	%xmm2, %xmm2
-	cvtss2sd	-148(%rbp), %xmm2
+	cvtss2sd	-252(%rbp), %xmm2
 	movq	%xmm2, %rdx
 	movq	-96(%rbp), %rax
 	salq	$4, %rax
@@ -860,7 +975,7 @@ main:
 	movapd	%xmm0, %xmm1
 	movq	%rdx, %xmm0
 	movq	%rax, %rsi
-	leaq	.LC47(%rip), %rax
+	leaq	.LC67(%rip), %rax
 	movq	%rax, %rdi
 	movl	$3, %eax
 	call	printf@PLT
@@ -872,76 +987,415 @@ main:
 .L36:
 	cmpq	$2, -96(%rbp)
 	jbe	.L47
-	pxor	%xmm0, %xmm0
-	movsd	%xmm0, -128(%rbp)
-	movl	$0, -132(%rbp)
+	movq	$0, -128(%rbp)
 	jmp	.L48
+.L57:
+	movq	$0, -136(%rbp)
+	jmp	.L49
+.L56:
+	movq	$0, -144(%rbp)
+	jmp	.L50
+.L51:
+	movq	-128(%rbp), %rax
+	salq	$4, %rax
+	movq	%rax, %rdx
+	leaq	8+ints(%rip), %rax
+	movq	(%rdx,%rax), %rcx
+	movq	-144(%rbp), %rax
+	leaq	0(,%rax,8), %rdx
+	leaq	edges(%rip), %rax
+	movq	(%rdx,%rax), %rdx
+	movq	-136(%rbp), %rax
+	leaq	0(,%rax,4), %rsi
+	leaq	orders(%rip), %rax
+	movl	(%rsi,%rax), %eax
+	movq	%rdx, %xmm0
+	movl	%eax, %edi
+	call	*%rcx
+	movq	%xmm0, %rsi
+	movq	-144(%rbp), %rax
+	leaq	0(,%rax,8), %rdx
+	leaq	edges(%rip), %rax
+	movq	(%rdx,%rax), %rcx
+	movq	-136(%rbp), %rax
+	leaq	0(,%rax,4), %rdx
+	leaq	orders(%rip), %rax
+	movl	(%rdx,%rax), %edx
+	movq	-128(%rbp), %rax
+	salq	$4, %rax
+	movq	%rax, %rdi
+	leaq	ints(%rip), %rax
+	movq	(%rdi,%rax), %rax
+	movq	%rsi, %xmm1
+	movq	%rcx, %xmm0
+	movq	%rax, %rsi
+	leaq	.LC68(%rip), %rax
+	movq	%rax, %rdi
+	movl	$2, %eax
+	call	printf@PLT
+	addq	$1, -144(%rbp)
+.L50:
+	cmpq	$58, -144(%rbp)
+	jbe	.L51
+	movl	$0, -148(%rbp)
+	jmp	.L52
+.L55:
+	cmpl	$9, -148(%rbp)
+	jg	.L53
+	movl	$4, %eax
+	jmp	.L54
+.L53:
+	movl	$8, %eax
+.L54:
+	movl	%eax, %edi
+	call	any
+	movq	%xmm0, %rax
+	movq	%rax, -248(%rbp)
+	movq	-128(%rbp), %rax
+	salq	$4, %rax
+	movq	%rax, %rdx
+	leaq	8+ints(%rip), %rax
+	movq	(%rdx,%rax), %rcx
+	movq	-136(%rbp), %rax
+	leaq	0(,%rax,4), %rdx
+	leaq	orders(%rip), %rax
+	movl	(%rdx,%rax), %eax
+	movq	-248(%rbp), %rdx
+	movq	%rdx, %xmm0
+	movl	%eax, %edi
+	call	*%rcx
+	movq	%xmm0, %rsi
+	movq	-136(%rbp), %rax
+	leaq	0(,%rax,4), %rdx
+	leaq	orders(%rip), %rax
+	movl	(%rdx,%rax), %edx
+	movq	-128(%rbp), %rax
+	salq	$4, %rax
+	movq	%rax, %rcx
+	leaq	ints(%rip), %rax
+	movq	(%rcx,%rax), %rax
+	movq	-248(%rbp), %rcx
+	movq	%rsi, %xmm1
+	movq	%rcx, %xmm0
+	movq	%rax, %rsi
+	leaq	.LC68(%rip), %rax
+	movq	%rax, %rdi
+	movl	$2, %eax
+	call	printf@PLT
+	addl	$1, -148(%rbp)
+.L52:
+	cmpl	$19, -148(%rbp)
+	jle	.L55
+	addq	$1, -136(%rbp)
 .L49:
+	cmpq	$10, -136(%rbp)
+	jbe	.L56
+	addq	$1, -128(%rbp)
+.L48:
+	cmpq	$1, -128(%rbp)
+	jbe	.L57
+	movq	$0, -160(%rbp)
+	jmp	.L58
+.L67:
+	movq	$0, -168(%rbp)
+	jmp	.L59
+.L66:
+	movq	$0, -176(%rbp)
+	jmp	.L60
+.L61:
+	movq	-176(%rbp), %rax
+	leaq	0(,%rax,8), %rdx
+	leaq	edges(%rip), %rax
+	movsd	(%rdx,%rax), %xmm0
+	cvtsd2ss	%xmm0, %xmm0
+	movss	%xmm0, -240(%rbp)
+	movq	-160(%rbp), %rax
+	salq	$4, %rax
+	movq	%rax, %rdx
+	leaq	8+intsf(%rip), %rax
+	movq	(%rdx,%rax), %rcx
+	movq	-168(%rbp), %rax
+	leaq	0(,%rax,4), %rdx
+	leaq	orders(%rip), %rax
+	movl	(%rdx,%rax), %eax
+	movl	-240(%rbp), %edx
+	movd	%edx, %xmm0
+	movl	%eax, %edi
+	call	*%rcx
+	cvtss2sd	%xmm0, %xmm0
+	pxor	%xmm4, %xmm4
+	cvtss2sd	-240(%rbp), %xmm4
+	movq	%xmm4, %rcx
+	movq	-168(%rbp), %rax
+	leaq	0(,%rax,4), %rdx
+	leaq	orders(%rip), %rax
+	movl	(%rdx,%rax), %edx
+	movq	-160(%rbp), %rax
+	salq	$4, %rax
+	movq	%rax, %rsi
+	leaq	intsf(%rip), %rax
+	movq	(%rsi,%rax), %rax
+	movapd	%xmm0, %xmm1
+	movq	%rcx, %xmm0
+	movq	%rax, %rsi
+	leaq	.LC68(%rip), %rax
+	movq	%rax, %rdi
+	movl	$2, %eax
+	call	printf@PLT
+	addq	$1, -176(%rbp)
+.L60:
+	cmpq	$58, -176(%rbp)
+	jbe	.L61
+	movl	$0, -180(%rbp)
+	jmp	.L62
+.L65:
+	cmpl	$9, -180(%rbp)
+	jg	.L63
+	movl	$4, %eax
+	jmp	.L64
+.L63:
+	movl	$8, %eax
+.L64:
+	movl	%eax, %edi
+	call	any
+	cvtsd2ss	%xmm0, %xmm0
+	movss	%xmm0, -236(%rbp)
+	movq	-160(%rbp), %rax
+	salq	$4, %rax
+	movq	%rax, %rdx
+	leaq	8+intsf(%rip), %rax
+	movq	(%rdx,%rax), %rcx
+	movq	-168(%rbp), %rax
+	leaq	0(,%rax,4), %rdx
+	leaq	orders(%rip), %rax
+	movl	(%rdx,%rax), %eax
+	movl	-236(%rbp), %edx
+	movd	%edx, %xmm0
+	movl	%eax, %edi
+	call	*%rcx
+	cvtss2sd	%xmm0, %xmm0
+	pxor	%xmm7, %xmm7
+	cvtss2sd	-236(%rbp), %xmm7
+	movq	%xmm7, %rcx
+	movq	-168(%rbp), %rax
+	leaq	0(,%rax,4), %rdx
+	leaq	orders(%rip), %rax
+	movl	(%rdx,%rax), %edx
+	movq	-160(%rbp), %rax
+	salq	$4, %rax
+	movq	%rax, %rsi
+	leaq	intsf(%rip), %rax
+	movq	(%rsi,%rax), %rax
+	movapd	%xmm0, %xmm1
+	movq	%rcx, %xmm0
+	movq	%rax, %rsi
+	leaq	.LC68(%rip), %rax
+	movq	%rax, %rdi
+	movl	$2, %eax
+	call	printf@PLT
+	addl	$1, -180(%rbp)
+.L62:
+	cmpl	$19, -180(%rbp)
+	jle	.L65
+	addq	$1, -168(%rbp)
+.L59:
+	cmpq	$10, -168(%rbp)
+	jbe	.L66
+	addq	$1, -160(%rbp)
+.L58:
+	cmpq	$1, -160(%rbp)
+	jbe	.L67
+	movq	$0, -192(%rbp)
+	jmp	.L68
+.L69:
+	movl	$7, -300(%rbp)
+	movq	-192(%rbp), %rax
+	leaq	0(,%rax,8), %rdx
+	leaq	edges(%rip), %rax
+	movq	(%rdx,%rax), %rax
+	leaq	-300(%rbp), %rdx
+	movq	%rdx, %rdi
+	movq	%rax, %xmm0
+	call	lgamma_r@PLT
+	movq	%xmm0, %rax
+	movq	%rax, -224(%rbp)
+	movl	$7, signgam(%rip)
+	movq	-192(%rbp), %rax
+	leaq	0(,%rax,8), %rdx
+	leaq	edges(%rip), %rax
+	movq	(%rdx,%rax), %rax
+	movq	%rax, %xmm0
+	call	lgamma@PLT
+	movq	%xmm0, %rax
+	movq	%rax, -232(%rbp)
+	movl	signgam(%rip), %edx
+	movl	-300(%rbp), %ecx
+	movq	-192(%rbp), %rax
+	leaq	0(,%rax,8), %rsi
+	leaq	edges(%rip), %rax
+	movq	(%rsi,%rax), %rax
+	movsd	-232(%rbp), %xmm1
+	movsd	-224(%rbp), %xmm0
+	movapd	%xmm1, %xmm2
+	movl	%ecx, %esi
+	movapd	%xmm0, %xmm1
+	movq	%rax, %xmm0
+	leaq	.LC69(%rip), %rax
+	movq	%rax, %rdi
+	movl	$3, %eax
+	call	printf@PLT
+	movq	-192(%rbp), %rax
+	leaq	0(,%rax,8), %rdx
+	leaq	edges(%rip), %rax
+	movq	(%rdx,%rax), %rax
+	leaq	-320(%rbp), %rcx
+	leaq	-312(%rbp), %rdx
+	movq	%rcx, %rsi
+	movq	%rdx, %rdi
+	movq	%rax, %xmm0
+	call	sincos@PLT
+	movq	-192(%rbp), %rax
+	leaq	0(,%rax,8), %rdx
+	leaq	edges(%rip), %rax
+	movsd	(%rdx,%rax), %xmm0
+	pxor	%xmm3, %xmm3
+	cvtsd2ss	%xmm0, %xmm3
+	movd	%xmm3, %eax
+	leaq	-328(%rbp), %rcx
+	leaq	-324(%rbp), %rdx
+	movq	%rcx, %rsi
+	movq	%rdx, %rdi
+	movd	%eax, %xmm0
+	call	sincosf@PLT
+	movss	-328(%rbp), %xmm0
+	pxor	%xmm3, %xmm3
+	cvtss2sd	%xmm0, %xmm3
+	movss	-324(%rbp), %xmm0
+	pxor	%xmm2, %xmm2
+	cvtss2sd	%xmm0, %xmm2
+	movsd	-320(%rbp), %xmm1
+	movsd	-312(%rbp), %xmm0
+	movq	-192(%rbp), %rax
+	leaq	0(,%rax,8), %rdx
+	leaq	edges(%rip), %rax
+	movq	(%rdx,%rax), %rax
+	movapd	%xmm3, %xmm4
+	movapd	%xmm2, %xmm3
+	movapd	%xmm1, %xmm2
+	movapd	%xmm0, %xmm1
+	movq	%rax, %xmm0
+	leaq	.LC70(%rip), %rax
+	movq	%rax, %rdi
+	movl	$5, %eax
+	call	printf@PLT
+	addq	$1, -192(%rbp)
+.L68:
+	cmpq	$58, -192(%rbp)
+	jbe	.L69
+	pxor	%xmm0, %xmm0
+	movsd	%xmm0, -200(%rbp)
+	movl	$0, -204(%rbp)
+	jmp	.L70
+.L71:
 	movl	$3, %edi
 	call	any
 	movq	%xmm0, %rax
-	movq	%rax, -144(%rbp)
-	movq	-144(%rbp), %rax
+	movq	%rax, -216(%rbp)
+	movq	-216(%rbp), %rax
 	movq	%rax, %xmm0
 	call	sin@PLT
-	movsd	%xmm0, -200(%rbp)
-	movq	-144(%rbp), %rax
+	movsd	%xmm0, -344(%rbp)
+	movq	-216(%rbp), %rax
 	movq	%rax, %xmm0
 	call	cos@PLT
-	movapd	%xmm0, %xmm4
-	mulsd	-200(%rbp), %xmm4
-	movsd	%xmm4, -200(%rbp)
-	movq	-144(%rbp), %rax
+	movapd	%xmm0, %xmm6
+	mulsd	-344(%rbp), %xmm6
+	movsd	%xmm6, -344(%rbp)
+	movq	-216(%rbp), %rax
 	movq	%rax, %xmm0
 	call	exp@PLT
-	movsd	%xmm0, -208(%rbp)
-	movq	-144(%rbp), %rax
+	movsd	%xmm0, -352(%rbp)
+	movq	-216(%rbp), %rax
 	movq	%rax, %xmm0
 	call	fabs@PLT
-	movsd	.LC49(%rip), %xmm1
-	movapd	%xmm0, %xmm5
-	addsd	%xmm1, %xmm5
-	movq	%xmm5, %rax
+	movsd	.LC72(%rip), %xmm1
+	movapd	%xmm0, %xmm7
+	addsd	%xmm1, %xmm7
+	movq	%xmm7, %rax
 	movq	%rax, %xmm0
 	call	log@PLT
-	mulsd	-208(%rbp), %xmm0
-	addsd	-200(%rbp), %xmm0
-	movsd	%xmm0, -200(%rbp)
-	movq	-144(%rbp), %rax
+	mulsd	-352(%rbp), %xmm0
+	addsd	-344(%rbp), %xmm0
+	movsd	%xmm0, -344(%rbp)
+	movq	-216(%rbp), %rax
 	movq	%rax, %xmm0
 	call	fabs@PLT
 	movq	%xmm0, %rax
-	movsd	.LC50(%rip), %xmm0
+	movsd	.LC73(%rip), %xmm0
 	movapd	%xmm0, %xmm1
 	movq	%rax, %xmm0
 	call	pow@PLT
-	addsd	-200(%rbp), %xmm0
-	movsd	%xmm0, -200(%rbp)
-	movsd	.LC49(%rip), %xmm0
-	movq	-144(%rbp), %rax
+	addsd	-344(%rbp), %xmm0
+	movsd	%xmm0, -344(%rbp)
+	movsd	.LC72(%rip), %xmm0
+	movq	-216(%rbp), %rax
 	movapd	%xmm0, %xmm1
 	movq	%rax, %xmm0
 	call	atan2@PLT
-	movsd	-200(%rbp), %xmm3
-	subsd	%xmm0, %xmm3
-	movsd	%xmm3, -200(%rbp)
-	pxor	%xmm4, %xmm4
-	cvtsd2ss	-144(%rbp), %xmm4
-	movd	%xmm4, %eax
+	movsd	-344(%rbp), %xmm5
+	subsd	%xmm0, %xmm5
+	movsd	%xmm5, -344(%rbp)
+	pxor	%xmm6, %xmm6
+	cvtsd2ss	-216(%rbp), %xmm6
+	movd	%xmm6, %eax
 	movd	%eax, %xmm0
 	call	sinf@PLT
 	cvtss2sd	%xmm0, %xmm0
-	addsd	-200(%rbp), %xmm0
-	movsd	-128(%rbp), %xmm1
-	addsd	%xmm1, %xmm0
-	movsd	%xmm0, -128(%rbp)
-	addl	$1, -132(%rbp)
-.L48:
-	cmpl	$39, -132(%rbp)
-	jle	.L49
-	movq	-128(%rbp), %rax
+	addsd	-344(%rbp), %xmm0
+	movsd	%xmm0, -344(%rbp)
+	movq	-216(%rbp), %rax
 	movq	%rax, %xmm0
-	leaq	.LC51(%rip), %rax
+	call	erf@PLT
+	movsd	%xmm0, -352(%rbp)
+	movq	-216(%rbp), %rax
+	movq	%rax, %xmm0
+	call	fabs@PLT
+	movsd	.LC72(%rip), %xmm1
+	movapd	%xmm0, %xmm4
+	addsd	%xmm1, %xmm4
+	movq	%xmm4, %rax
+	movq	%rax, %xmm0
+	call	tgamma@PLT
+	mulsd	-352(%rbp), %xmm0
+	movapd	%xmm0, %xmm7
+	addsd	-344(%rbp), %xmm7
+	movsd	%xmm7, -344(%rbp)
+	movq	-216(%rbp), %rax
+	movq	%rax, %xmm0
+	call	j0@PLT
+	addsd	-344(%rbp), %xmm0
+	movsd	%xmm0, -344(%rbp)
+	movq	-216(%rbp), %rax
+	movq	%rax, %xmm0
+	movl	$3, %edi
+	call	jn@PLT
+	movapd	%xmm0, %xmm5
+	addsd	-344(%rbp), %xmm5
+	movsd	%xmm5, -344(%rbp)
+	movq	-216(%rbp), %rax
+	movq	%rax, %xmm0
+	call	lgamma@PLT
+	addsd	-344(%rbp), %xmm0
+	movsd	-200(%rbp), %xmm1
+	addsd	%xmm1, %xmm0
+	movsd	%xmm0, -200(%rbp)
+	addl	$1, -204(%rbp)
+.L70:
+	cmpl	$39, -204(%rbp)
+	jle	.L71
+	movq	-200(%rbp), %rax
+	movq	%rax, %xmm0
+	leaq	.LC74(%rip), %rax
 	movq	%rax, %rdi
 	movl	$1, %eax
 	call	printf@PLT
@@ -951,11 +1405,11 @@ main:
 	.size	main, .-main
 	.section	.rodata
 	.align 8
-.LC49:
+.LC72:
 	.long	0
 	.long	1072693248
 	.align 8
-.LC50:
+.LC73:
 	.long	0
 	.long	1071644672
 	.ident	"GCC: (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0"

@@ -201,8 +201,8 @@ The theorem is about `q`, a list of directives. These steps are outside it:
 `tests/run.py` runs about 1100 functions on both machines (AArch64 under qemu) and compares 1.1 million answers, and the
 output of six programs that use the C library, one of them with `setjmp` and `longjmp` out of a comparison of `qsort` and
 out of a handler of a signal, with signals, and with faults in a child process, and one that calls every function of `libm/`,
-musl's `sin`, `exp`, `pow` and their kin translated along with it, on 8000 numbers at the edges and at random: the results
-have to be the same in every bit on the two machines, and within 4 units of the last place of glibc's. Changed instructions put into the translation by hand were noticed nearly
+musl's `sin`, `exp`, `pow`, `erf`, `tgamma`, the Bessel functions and their kin translated along with it, on 13000 numbers at the edges and at random: the results
+have to be the same in every bit on the two machines, and within 4 units of the last place of glibc's, or, for the Bessel functions, close to an integral for J and to the Wronskian for Y. Changed instructions put into the translation by hand were noticed nearly
 always; those that were not and that somebody looked at made no difference to a result. The same with each single
 instruction of `runtime/x86_library.s` and `runtime/x86_call.s` left out: four of 96 were not noticed, two frame pointers
 and twice the last arguments, which no function on the list and none in the tests has.

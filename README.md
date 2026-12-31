@@ -19,7 +19,7 @@ have to prove the program again, and you do not have to trust the translator.
 | Programs that call the C library, `translateProgram_returns_lib` | **proved under an assumption**: that the ARM library behind its adapters does what the x86-64 library does |
 | `float` and `double`, and vectors of integers: the SSE2 instructions that gcc uses for them | **proved** as the rest, but on a semantics of these instructions that is **our own**: Kraken has none. It is compared with an x86-64 processor and with qemu for AArch64 (`tests/float_model.py`), not with ARM hardware |
 | The adapters to 382 functions of the C library, `runtime/` and `X86Arm/CLibrary.lean` | written by hand and tested, **not proved** |
-| `sin`, `exp`, `pow` and their kin, `libm/` | musl's C for them, compiled to x86-64 assembly and **translated along with the program**, so that both machines run the same instructions and the theorem covers them like the rest of the program. That they are accurate is musl's word and a test against glibc, **not proved** |
+| `sin`, `exp`, `pow`, `erf`, `tgamma`, the Bessel functions and their kin, `libm/` | musl's C for them, compiled to x86-64 assembly and **translated along with the program**, so that both machines run the same instructions and the theorem covers them like the rest of the program. That they are accurate is musl's word and a test against glibc, **not proved** |
 | The command line, `x86arm` | works on GNU assembly with AT&T operands, also on what gcc writes with the options below. Reading and printing assembly text is tested, **not proved** |
 | Real ARM hardware | not tried; tested under `qemu-aarch64` |
 
@@ -165,17 +165,18 @@ ARM code cannot call it directly. `x86_call` does the change, with a stack of it
   `fmod` and others of `libm` whose results are exact, `signal` and `sigaction`, whose handlers are translated code;
   `setjmp` and `longjmp`, written for translated code in `runtime/x86_setjmp.s`; and the variables
   `stdin`, `stdout`, `stderr`, `environ`, `optarg` and a few more
-- `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`, `exp`, `exp2`,
-  `expm1`, `log`, `log2`, `log10`, `log1p`, `pow`, `cbrt`, `hypot` and their versions for `float`, as translated code: the
-  files of [`libm/`](libm/), musl's, given along with the program
+- `sin`, `cos`, `tan`, `sincos`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`, `exp`,
+  `exp2`, `expm1`, `log`, `log2`, `log10`, `log1p`, `pow`, `cbrt`, `hypot`, `erf`, `erfc`, `tgamma`, `lgamma`, `lgamma_r`,
+  `j0`, `j1`, `jn`, `y0`, `y1`, `yn` and their versions for `float`, as translated code: the files of [`libm/`](libm/),
+  musl's, given along with the program
 
 Many of these only in some widths, or only where certain flags are not used afterwards. `trOp` and `trDir` in
 [`X86Arm/Translate.lean`](X86Arm/Translate.lean) are the exact list.
 
 Not translated: vector instructions newer than SSE2 (SSE3 to SSE4, AVX), those of MMX, the x87 unit (`long double`, and
 `fmod` without `-fno-builtin-fmod`), changes of the rounding mode, the address of a label without `%rip` (`movq t(,%rax,8), %rax`), the parity flag of an integer, rotations through the carry (`rcl`, `rcr`), atomic instructions,
-system calls. Gaps that code from gcc runs into: the parity flag (`__builtin_parity`); `lock` (atomic variables); and debug information (`-g`). Of the C library: what is left of
-`libm` (`erf`, `tgamma`, `lgamma`, the Bessel functions: not in `libm/` yet), `stat`, `fcntl`, `ioctl`, wide characters, whose data or numbers differ on ARM, and
+system calls. Gaps that code from gcc runs into: the parity flag (`__builtin_parity`); `lock` (atomic variables); and debug information (`-g`). Of the C library: `fma`, `fmin`, `fmax`,
+`lrint`, `ilogb` and `long double`, whose NaNs, zeros or sizes differ on ARM, `stat`, `fcntl`, `ioctl`, wide characters, whose data or numbers differ on ARM, and
 what takes a function other than `qsort`, `bsearch`, `signal` and `sigaction` (`atexit`, threads). A program that contains something
 that is not translated is refused as a whole, with the file and the line.
 
@@ -192,8 +193,9 @@ python3 tests/run.py      # a minute
 
 calls about 1100 functions, compiled and hand-written, on x86-64 and translated under qemu, and compares their 1.1 million
 answers. It does the same with the output of six whole programs that use the C library, among them one with `setjmp`,
-signals and faults, and one that calls every function of `libm/` on 8000 numbers, whose results also have to be within 4
-units of the last place of glibc's (Python's `math`), and links a call of every function in the list. It also checks that the programs in `tests/refused/` are refused. The x86-64 machine needs BMI1 and BMI2, for `tzcnt` and `rorx`.
+signals and faults, and one that calls every function of `libm/` on 13000 numbers, whose results also have to be within 4
+units of the last place of glibc's (Python's `math`), or of an integral and the Wronskian for the Bessel functions, which
+Python does not have, and links a call of every function in the list. It also checks that the programs in `tests/refused/` are refused. The x86-64 machine needs BMI1 and BMI2, for `tzcnt` and `rorx`.
 
 ```bash
 python3 tests/float_model.py      # 20 seconds
@@ -246,7 +248,6 @@ None of this is started, apart from the instructions listed above.
    This exists for one program, the Doppio port (below), but is written with Doppio's definitions.
 3. **System calls**, also there.
 4. **A run on real ARM hardware**, and measurements of speed.
-5. **The rest of `libm`**: `erf`, `tgamma`, `lgamma` and the Bessel functions, from musl like the rest of `libm/`.
 
 ## Where it comes from
 
