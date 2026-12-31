@@ -14,9 +14,13 @@ What is not here, and why:
 - `lrint`, `lround`, `ilogb`: another answer on AArch64 for a number that has none; `isnan` and its kin: another number for
   "true"; `fmin`, `fmax`, `fma`: another NaN or another zero;
 - `long double`: 80 bits on x86-64 and 128 on AArch64;
-- `stat`, `setjmp`, `fcntl`, `ioctl`, `signal`, `wchar_t`: other structures or other numbers on AArch64;
-- `atexit`, `signal`, `pthread_create` and others that take a function: the library would call translated code as if it
-  were AArch64 code. `qsort` and `bsearch` have a way back.
+- `stat`, `fcntl`, `ioctl`, `wchar_t`: other structures or other numbers on AArch64;
+- `atexit`, `pthread_create` and others that take a function: the library would call translated code as if it were
+  AArch64 code. `qsort`, `bsearch`, `signal` and `sigaction` have a way back, in `runtime/x86_library.c`;
+- `sigaltstack`: the handlers of signals get a stack of their own there, so it would have no effect.
+
+`setjmp` and `longjmp` are not functions of the library here at all: `runtime/x86_setjmp.s` has them for the registers
+of translated code.
 -/
 
 namespace X86Arm.CLibrary
@@ -49,6 +53,8 @@ def direct : List String := ("
   floor floorf ceil ceilf trunc truncf round roundf rint rintf nearbyint nearbyintf fabs fabsf copysign copysignf
   ldexp ldexpf scalbn scalbnf scalbln scalblnf frexp frexpf modf modff
   _exit fopen64 freopen64 fseeko64 ftello64 ftruncate64 truncate64 lseek64 mkstemp64 pread64 pwrite64 tmpfile64 __pread64_chk
+  localeconv flockfile ftrylockfile funlockfile
+  sigemptyset sigfillset sigaddset sigdelset sigismember sigprocmask sigpending sigsuspend raise alarm pause
   ".splitToList (·.isWhitespace)).filter (· != "")
 
 /-- `printf` and its kin, with the number of arguments before the `...`. -/
@@ -69,7 +75,14 @@ def withList (n : String) : String :=
 /-- Functions with a version of their own in `runtime/x86_library.c`. -/
 def special : List (String × String) :=
   [("qsort", "x86_qsort"), ("bsearch", "x86_bsearch"), ("open", "x86_open"), ("open64", "x86_open"),
-   ("__open_2", "x86_open"), ("__open64_2", "x86_open")]
+   ("__open_2", "x86_open"), ("__open64_2", "x86_open"), ("signal", "x86_signal"), ("sigaction", "x86_sigaction")]
+
+/-- `setjmp` and `longjmp`, with the whole adapter: `runtime/x86_setjmp.s` has them for the registers of translated code.
+The function `setjmp` saves the signal mask, as in glibc, where the macro `setjmp` is `_setjmp`, which does not. -/
+def jumps : List (String × List String) :=
+  [("_setjmp", ["mov x6, #0", "b x86_sigsetjmp"]), ("setjmp", ["mov x6, #1", "b x86_sigsetjmp"]),
+   ("__sigsetjmp", ["b x86_sigsetjmp"]), ("longjmp", ["b x86_longjmp"]), ("_longjmp", ["b x86_longjmp"]),
+   ("siglongjmp", ["b x86_longjmp"]), ("__longjmp_chk", ["b x86_longjmp_chk"])]
 
 /-- Functions of one or two numbers for which there may be no answer: how many, and whether they are `double`. -/
 def math : List (String × Nat × Bool) :=
@@ -86,11 +99,14 @@ def adapters : Std.HashMap String (List String) := Id.run do
   let mut m : Std.HashMap String (List String) := {}
   for n in direct do m := m.insert n (load n ++ ["b x86_library"])
   for (n, f) in special do m := m.insert n (load f ++ ["b x86_library"])
+  for (n, code) in jumps do m := m.insert n code
   for (n, k, double) in math do
     m := m.insert n (load n ++ (if k == 1 then ["fmov d1, d0"] else []) ++ [if double then "b x86_math_d" else "b x86_math_s"])
   for (n, k) in variadic do
     m := m.insert n (load (withList n) ++ [s!"mov x17, #{k}", "b x86_variadic"])
     m := m.insert (withList n) (load (withList n) ++ [s!"mov x17, #{k}", "b x86_va_list"])
+  -- `Main.lean` reads the instruction `ud2`, a fault, as a jump here: `udf` is the fault of AArch64, also with SIGILL
+  m := m.insert "ud2" ["udf #0"]
   return m
 
 /-- The label that stands for the function in the translation. C has no names with a dot, so it is not the program's. -/

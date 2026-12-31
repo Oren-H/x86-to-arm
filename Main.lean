@@ -251,6 +251,10 @@ def readFile (file : String) (init : Input) : IO Input := do
         else if l == "cqto" then out := { out with text := out.text ++ (opDirs cqto).toArray.map fun d => (s, .dir d) }
         else if l == "leave" then
           out := { out with text := out.text ++ #["movq %rbp, %rsp", "popq %rbp"].map fun i => (s, .plain i) }
+        -- a fault, as a jump to a function of the library that never returns (`udf` in `CLibrary.adapters`)
+        else if l == "ud2" then
+          let target := Kraken.X64.ConstExpr.sub (.label (CLibrary.label "ud2")) .after_current_instruction
+          out := out.push (s, .dir (.instr (.base (.regular .W64 .W64 (.jmp (.rel target)))))) .text
         else match floatItem l with
           | some (.ins t f) =>
             if t.contains '@' then s.fail "this address is not supported"
@@ -261,7 +265,9 @@ def readFile (file : String) (init : Input) : IO Input := do
             out := out.push (s, .plain i) .text
       | _ => s.fail "an instruction outside .text"
       continue
-    if [".file", ".ident", ".type", ".size"].contains w || w.startsWith ".cfi_" then continue
+    -- `.hidden` and the others say how the dynamic linker may see a label, which does not change the program
+    if [".file", ".ident", ".type", ".size", ".hidden", ".internal", ".protected"].contains w || w.startsWith ".cfi_" then
+      continue
     if w == ".globl" || w == ".global" then
       out := { out with globals := out.globals ++ args.toArray.map (file, ·) }
       continue
@@ -415,6 +421,7 @@ def meant (defs : Defs) (s : Src) (l : String) : IO String := do
   | [d] => return d.name
   | [] =>
     if CLibrary.adapters.contains l then return CLibrary.label l
+    if l == CLibrary.label "ud2" then return l   -- what `ud2` was read as
     if CLibrary.variables.contains l then return l
     s.fail s!"the label {l} is not defined in these files, and not known as one of the C library"
   | _ => s.fail s!"several other files define {l}, and none has a .globl for it"

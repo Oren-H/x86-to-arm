@@ -72,6 +72,10 @@ theorem ea_eq [L : Labels] (hL : Agree A lab L) {a : AddrExpr} (ha : AddrOk lab 
     show (BitVec.ofInt 64 _).setWidth 64 = _
     rw [BitVec.setWidth_eq, BitVec.ofInt_add, BitVec.ofInt_add, ofInt_int64, ofInt_mul_nat]
     rfl
+  · simp only [AddrExpr.interp, ea, ConstExpr.interp!]
+    show (BitVec.ofInt 64 _).setWidth 64 = _
+    rw [BitVec.setWidth_eq, BitVec.ofInt_add, BitVec.ofInt_add, ofInt_int64]
+    rfl
   · split at h
     · rename_i l hl
       simp only [AddrExpr.interp, ea, ConstExpr.interp!, hL l hl]

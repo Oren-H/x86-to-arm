@@ -18,7 +18,7 @@ have to prove the program again, and you do not have to trust the translator.
 | Its proof, `translate_sound` and `translateProgram_returns` | **proved** for every program that it accepts, checked by Lean, with the usual three axioms and no `sorry` |
 | Programs that call the C library, `translateProgram_returns_lib` | **proved under an assumption**: that the ARM library behind its adapters does what the x86-64 library does |
 | `float` and `double`, and vectors of integers: the SSE2 instructions that gcc uses for them | **proved** as the rest, but on a semantics of these instructions that is **our own**: Kraken has none. It is compared with an x86-64 processor and with qemu for AArch64 (`tests/float_model.py`), not with ARM hardware |
-| The adapters to 358 functions of the C library, `runtime/` and `X86Arm/CLibrary.lean` | written by hand and tested, **not proved** |
+| The adapters to 382 functions of the C library, `runtime/` and `X86Arm/CLibrary.lean` | written by hand and tested, **not proved** |
 | The command line, `x86arm` | works on GNU assembly with AT&T operands, also on what gcc writes with the options below. Reading and printing assembly text is tested, **not proved** |
 | Real ARM hardware | not tried; tested under `qemu-aarch64` |
 
@@ -103,7 +103,9 @@ library, such as `stdout`. `main` gets a stack of 8 MB.
 **Floating point and vectors.** Leave out `-mgeneral-regs-only` for a file with `float` or `double`, and link with `-lm`. With
 that option gcc cannot use the registers for them. Without it gcc also uses vectors, for loops over integers too (`-O2`, more
 with `-O3`); these are translated. So are the intrinsics of `emmintrin.h` that stand for the instructions listed below. Do not
-let gcc use more than SSE2, which is all it uses without an option such as `-mavx2` or `-march=native`. Do not use `-ffast-math`: it makes gcc write approximations (`rsqrtss`), which are refused, as ARM has other ones.
+let gcc use more than SSE2, which is all it uses without an option such as `-mavx2` or `-march=native`. Do not use `-ffast-math`: it makes gcc write approximations (`rsqrtss`), which are refused, as ARM has other ones. Add
+`-fno-builtin-fmod -fno-builtin-fmodf` to a program that uses `fmod`: gcc computes it with the x87 unit (`fprem`), which is
+refused.
 
 **Calling translated code.** It keeps x86-64's calling convention, on ARM registers: `rax`, `rcx`, `rdx`, `rbx`, `rsp`,
 `rbp`, `rsi`, `rdi`, `r8` to `r15` are `x0` to `x15`, in this order, `xmm0` to `xmm15` are `v0` to `v15`, and the return address lies on the stack at `x4`. So
@@ -126,7 +128,10 @@ ARM code cannot call it directly. `x86_call` does the change, with a stack of it
   `cqto`
 - `jmp` and `jcc` to a label, `call` of a label, `jmp` and `call` through a register or memory (`jmp *%rax`,
   `call *8(%rdi)`), `ret`, `leave`
-- operands in memory through registers, or at a label with or without an offset (`t(%rip)`, `t+8(%rip)`)
+- `ud2`, a fault on both machines; gcc writes it, after a store to the address 0, where it has proved that a null pointer
+  is used
+- operands in memory through registers, at a label with or without an offset (`t(%rip)`, `t+8(%rip)`), or at a number
+  alone (`movl $0, 0`)
 - numbers, strings, addresses of labels (`.quad f`, `.quad t+8`) and differences of two labels (`.long .L4-.L2`, 4 or 8
   bytes) in `.rodata` and `.data`, zeros in `.bss` and by `.comm`. So static data works, arrays of strings and of
   functions, and the jump tables that gcc makes for a `switch`
@@ -144,17 +149,18 @@ ARM code cannot call it directly. `x86_call` does the change, with a stack of it
   `cvtdq2pd`, `cvtps2dq`, `cvtpd2dq`, `cvttps2dq`, `cvttpd2dq`, `cvtps2pd`, `cvtpd2ps`
 - calls of the C library: the functions listed in [`X86Arm/CLibrary.lean`](X86Arm/CLibrary.lean), among them those for
   strings, memory, files, `printf` and `scanf` with all their relatives, `qsort` and `bsearch`, `strtod`, `sqrt`, `floor`,
-  `fmod` and others of `libm` whose results are exact; and the variables
+  `fmod` and others of `libm` whose results are exact, `signal` and `sigaction`, whose handlers are translated code;
+  `setjmp` and `longjmp`, written for translated code in `runtime/x86_setjmp.s`; and the variables
   `stdin`, `stdout`, `stderr`, `environ`, `optarg` and a few more
 
 Many of these only in some widths, or only where certain flags are not used afterwards. `trOp` and `trDir` in
 [`X86Arm/Translate.lean`](X86Arm/Translate.lean) are the exact list.
 
-Not translated: vector instructions newer than SSE2 (SSE3 to SSE4, AVX), those of MMX, the x87 unit (`long double`), changes of the rounding mode, absolute addresses in
-instructions (use `%rip`), the parity flag of an integer, rotations through the carry (`rcl`, `rcr`), atomic instructions,
+Not translated: vector instructions newer than SSE2 (SSE3 to SSE4, AVX), those of MMX, the x87 unit (`long double`, and
+`fmod` without `-fno-builtin-fmod`), changes of the rounding mode, the address of a label without `%rip` (`movq t(,%rax,8), %rax`), the parity flag of an integer, rotations through the carry (`rcl`, `rcr`), atomic instructions,
 system calls. Gaps that code from gcc runs into: the parity flag (`__builtin_parity`); `lock` (atomic variables); and debug information (`-g`). Of the C library: `sin`,
-`exp`, `log`, `pow` and their kin, whose last bits glibc computes in another way on ARM, `stat`, `setjmp`, `fcntl`, `ioctl`, wide characters, whose data or numbers differ on ARM, and
-what takes a function other than `qsort` and `bsearch` (`signal`, `atexit`, threads). A program that contains something
+`exp`, `log`, `pow` and their kin, whose last bits glibc computes in another way on ARM, `stat`, `fcntl`, `ioctl`, wide characters, whose data or numbers differ on ARM, and
+what takes a function other than `qsort`, `bsearch`, `signal` and `sigaction` (`atexit`, threads). A program that contains something
 that is not translated is refused as a whole, with the file and the line.
 
 All functions that are called have to be in the files given or in that list. A program cannot define a `.globl` with a name
@@ -169,8 +175,8 @@ python3 tests/run.py      # a minute
 ```
 
 calls about 1100 functions, compiled and hand-written, on x86-64 and translated under qemu, and compares their 1.1 million
-answers. It does the same with the output of four whole programs that use the C library, and links a call of every
-function in the list. It also checks that the programs in `tests/refused/` are refused. The x86-64 machine needs BMI1 and BMI2, for `tzcnt` and `rorx`.
+answers. It does the same with the output of five whole programs that use the C library, among them one with `setjmp`,
+signals and faults, and links a call of every function in the list. It also checks that the programs in `tests/refused/` are refused. The x86-64 machine needs BMI1 and BMI2, for `tzcnt` and `rorx`.
 
 ```bash
 python3 tests/float_model.py      # 20 seconds
@@ -200,6 +206,7 @@ and `--vectors` lets gcc use the vector registers.
 | `Main.lean`, `X86Arm/FloatText.lean`, `x86arm` | the command line |
 | `X86Arm/Library.lean` | the theorem about programs that call a library |
 | `X86Arm/CLibrary.lean`, `runtime/x86_library.s`, `runtime/x86_library.c` | the functions of the C library, and the way to them |
+| `runtime/x86_setjmp.s` | `setjmp` and `longjmp` for translated code |
 | `runtime/x86_call.s`, `runtime/x86_start.c` | call a translated function from ARM code, and start a translated `main` |
 | [`PROOF.md`](PROOF.md) | how the translation and the proof work |
 

@@ -99,6 +99,8 @@ def addrBase (lab : String → Bool) (t : XReg) (a : AddrExpr) : Option (List M 
   | ⟨some (.reg b), none, .int64 d⟩ => some ([], gpr b, d.toBitVec)
   | ⟨some (.reg b), some ⟨i, c⟩, .int64 d⟩ => some ([.addlsl t (.reg (gpr b)) (.reg (gpr i)) (scaleOf c)], t, d.toBitVec)
   | ⟨none, some ⟨i, c⟩, .int64 d⟩ => some ([.addlsl t .XZR (.reg (gpr i)) (scaleOf c)], t, d.toBitVec)
+  -- a number alone: gcc writes `movl $0, 0` where it has proved that a null pointer is used
+  | ⟨none, none, .int64 d⟩ => some (loadImm t d.toBitVec, t, 0)
   | ⟨some .rip, none, .sub (.label l) .after_current_instruction⟩ =>
     if lab l then some ([.adrp t l, .addlo t t l], t, 0) else none
   | ⟨some .rip, none, .sub (.add (.label l) (.int64 d)) .after_current_instruction⟩ =>

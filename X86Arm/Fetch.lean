@@ -187,6 +187,8 @@ theorem addrBase_steps {t : XReg} {m : AddrExpr} {c b d} (h : addrBase lab t m =
   · cases h
     refine ⟨_, ⟨_, rfl, rfl⟩, ?_, Keep.set _ _ _ (by simp), rfl, .inl rfl⟩
     simp only [M.exec, set_same, ea, get_reg, get_xzr, hr, scale_eq]
+  · cases h
+    exact ⟨_, loadImm_steps t _ a, by simp [ea], Keep.set _ _ _ (by simp), rfl, .inl rfl⟩
   · split at h
     · cases h
       refine ⟨_, ⟨_, rfl, _, rfl, rfl⟩, ?_, (Keep.set _ _ _ (by simp)).trans (Keep.set _ _ _ (by simp)), rfl, .inl rfl⟩

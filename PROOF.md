@@ -156,7 +156,10 @@ The theorem is about `q`, a list of directives. These steps are outside it:
    before a register or a memory operand with one, and also a `notrack`. gcc's `8+t(%rip)` is read as `t+8(%rip)`, the
    only order that the parser knows. `leave` is read as `movq %rbp, %rsp` and `popq %rbp`. `rep bsf` is read as `tzcnt`,
    which has the same bytes: a processor without BMI1 does a `bsf` there, which differs for a source of 0 and in the flags,
-   so none may be used after it. What `.comm` defines comes after the whole `.bss`, as the GNU linker does it. It
+   so none may be used after it. `ud2`, which gcc writes after a store to the address 0 where it has proved that a null
+   pointer is used, is read as a jump to `x86.ud2`, a function of the library that never returns; its adapter is `udf #0`,
+   the fault of AArch64, and both end the program with SIGILL. `.hidden`, `.internal` and `.protected` only say how the
+   dynamic linker may see a label, and are left out. What `.comm` defines comes after the whole `.bss`, as the GNU linker does it. It
    belongs to its file after a `.local`, else it counts as a label with `.globl`; two of one name are an error, where the
    linker would merge them.
 
@@ -174,7 +177,15 @@ The theorem is about `q`, a list of directives. These steps are outside it:
    with `...` go to the version with a `va_list` (`vprintf`), as the two machines pass those arguments differently, and a
    `va_list` of x86-64 is rewritten as one of ARM. Numbers of floating point are in the same registers on both sides. `sqrt` and
    `fmod` go through `x86_math_d`, which gives a new NaN the sign that it has on x86-64. `runtime/x86_library.c` has `qsort` and `bsearch`, whose comparison is
-   translated code, and `open`, four of whose flags have other numbers. That a function on the list of `CLibrary.lean` means
+   translated code, `open`, four of whose flags have other numbers, and `signal` and `sigaction`: the library gets a handler
+   of its own, which calls the translated one on a stack of its own, as the program's stack at `x4` may be in use by the
+   library at that moment, where x86-64 runs the handler on the stack of the program. `setjmp` and `longjmp` are not the
+   library's at all here, as its own would save the registers of AArch64 code: `runtime/x86_setjmp.s` saves those of
+   translated code, its return address and the stack pointer `sp` of the AArch64 code around it, so that a `longjmp` out
+   of a comparison of `qsort` or out of a handler leaves the frames of the library as well. In `Lib`, `longjmp` is a function
+   that goes on at the address that `setjmp` saved, the same number in both programs, as no flag is live after a call;
+   what `setjmp` leaves in the `jmp_buf` differs between the machines, so a `Lib` for them leaves those bytes open and keeps
+   what was saved in the world `W`. A signal is outside the theorem, which has no events between the steps. That a function on the list of `CLibrary.lean` means
    the same on both machines is a judgement made by hand. A name that is neither defined nor on the list is an error.
    `movq x@GOTPCREL(%rip), r` is read as `leaq x(%rip), r`, and a call or jump through it as a direct one.
 
@@ -188,7 +199,8 @@ The theorem is about `q`, a list of directives. These steps are outside it:
 ## What is tested
 
 `tests/run.py` runs about 1100 functions on both machines (AArch64 under qemu) and compares 1.1 million answers, and the
-output of four programs that use the C library. Changed instructions put into the translation by hand were noticed nearly
+output of five programs that use the C library, one of them with `setjmp` and `longjmp` out of a comparison of `qsort` and
+out of a handler of a signal, with signals, and with faults in a child process. Changed instructions put into the translation by hand were noticed nearly
 always; those that were not and that somebody looked at made no difference to a result. The same with each single
 instruction of `runtime/x86_library.s` and `runtime/x86_call.s` left out: four of 96 were not noticed, two frame pointers
 and twice the last arguments, which no function on the list and none in the tests has.

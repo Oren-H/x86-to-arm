@@ -34,7 +34,8 @@ for name, level in ("floats_c", ""), ("floats_O0", "_O0"), ("floats_Os", "_Os"):
 compiled["vectors_c"] = ["-O3", "-DNAME(f)=f", "vectors_c.c"]
 programs = {"words": (["12"], (here / "programs/words.c").read_text()), "calls": (["one", "two"], ""),
             "format": ([], "1 2 3,4;5x 77 end word"),
-            "numbers": ([], "3.5 -1.25 1e3 2.5 0.1 7 -0 1e-3 0x1p4 12.75 stop 6.5")}   # their arguments and their input
+            "numbers": ([], "3.5 -1.25 1e3 2.5 0.1 7 -0 1e-3 0x1p4 12.75 stop 6.5"),
+            "jumps": ([], "")}   # their arguments and their input
 levels = "O0", "O2"
 for name in programs:
     for level in levels:
@@ -81,6 +82,7 @@ def whole_library(d):
     text = (here.parent / "X86Arm/CLibrary.lean").read_text()
     names = re.search(r'def direct .*?"(.*?)"', text, re.S)[1].split()
     names += re.findall(r'\("(\w+)", "x86_\w+"\)', text)
+    names += re.findall(r'\("(\w+)", \["', text)
     names += re.findall(r'\("(\w+)", \d, (?:true|false)\)', text)
     for n, _ in re.findall(r'\("(\w+)", (\d)\)', text):
         p = re.match("__isoc99_|__isoc23_|__|", n)[0]
