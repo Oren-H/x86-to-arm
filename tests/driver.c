@@ -5,6 +5,7 @@
 #include <string.h>
 #include "floats.h"
 #include "parity.h"
+#include "atomics.h"
 typedef uint64_t u64;
 
 #ifdef ARM
@@ -80,11 +81,13 @@ static double call_direct(void *f, double a, float b, int64_t i, double c, float
   X(v_swap) X(v_swap8) X(v_pairs) X(v_sum8) X(v_sum16) X(v_sum32) X(v_dot16) X(v_dot8) X(v_dot32) X(v_sad) X(v_xor) X(v_max16) X(v_min8) X(v_max32) \
   X(v_count) X(v_adds) X(v_addus) X(v_avg) X(v_mulhi) X(v_madd) X(v_sadw) X(v_pack) X(v_packd) X(v_bytes) X(v_words) X(v_insert) X(v_count2) X(v_mask) X(v_length)
 #define VECTORS_F(X) X(v_itof) X(v_itod) X(v_ftoi) X(v_dtoi) X(v_ftod) X(v_dtof) X(v_stof)
+#define ATOMICS_C(X, O) X(at_fetch##O, 64) X(at_quiet##O, 64) X(at_flags##O, 64) X(at_exchange##O, 64) X(at_others##O, 64)
 #define DECLARE(f, w) extern void f(void);
 #define DECLARE1(f) extern void f(void);
 FLOATS(DECLARE1) INTEGERS(DECLARE1) VECTORS(DECLARE1) VECTORS_F(DECLARE1) FLOATS_C(DECLARE1,) FLOATS_C(DECLARE1, _O0) FLOATS_C(DECLARE1, _Os)
 FUNCTIONS(DECLARE) NARROW(DECLARE,) NARROW(DECLARE, _O0) SMALL(DECLARE,) SMALL(DECLARE, _O0) SMALL(DECLARE, _Os)
 PARITY(DECLARE1) PARITY_C(DECLARE1,) PARITY_C(DECLARE1, _O0) PARITY_C(DECLARE1, _Os)
+ATOMICS(DECLARE) ATOMICS_C(DECLARE,) ATOMICS_C(DECLARE, _O0) ATOMICS_C(DECLARE, _Os)
 #define BYTES(O) put##O(void), crc_step##O(void), swap16##O(void)
 extern void BYTES(), BYTES(_O0), BYTES(_Os);
 #define ARRAYS(O) sum_short##O(void), sum_char##O(void), max_short##O(void), dot##O(void), scale##O(void), fade##O(void)
@@ -241,6 +244,8 @@ int main(void) {
   PARITY_C(EACH_BYTE,)
   PARITY_C(EACH_BYTE, _O0)
   PARITY_C(EACH_BYTE, _Os)
+  ATOMICS(MANY)
+  ATOMICS_C(MANY,) ATOMICS_C(MANY, _O0) ATOMICS_C(MANY, _Os)
   arrays();
   for (int n = 0; n < 200; n++) {
     unsigned char buf[200]; int64_t v[40]; u64 sum = 0;

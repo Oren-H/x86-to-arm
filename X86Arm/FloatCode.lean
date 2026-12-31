@@ -21,11 +21,12 @@ def V.exec (t : VState) (i : V) : VState := t.write (i.res t.a.get t.a.fl t.v)
 def I.exec (A : String → Int64) (t : VState) : I → VState
   | .m i => ⟨i.exec A t.a, t.v⟩
   | .v i => i.exec t
+  | .a _ => t
 
 /-- No access to memory. -/
 def I.plain : I → Bool
   | .m i => i.isAlu
-  | .v (.ld ..) | .v (.st ..) => false
+  | .v (.ld ..) | .v (.st ..) | .a _ => false
   | _ => true
 
 def run (A : String → Int64) (c : List I) (t : VState) : VState := c.foldl (I.exec A) t
@@ -39,6 +40,7 @@ theorem run_steps' {c : List I} (hc : c.all I.plain = true) (t : VState) : IStep
     cases i with
     | m m => cases m <;> first | exact ⟨rfl, rfl⟩ | cases hc.1
     | v i => cases i <;> first | rfl | cases hc.1
+    | a i => cases hc.1
 
 def vrun (c : List V) (t : VState) : VState := c.foldl V.exec t
 

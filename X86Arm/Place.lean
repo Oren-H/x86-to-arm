@@ -155,6 +155,13 @@ theorem trDir_shape {L : LabelLive} {f live d b} (h : trDir L f live d = some b)
     · rename_i hc
       cases h
       exact .instr (by simpa using hc) (by simp)
+  · simp only [Option.bind_eq_some_iff] at h
+    obtain ⟨c, _, h⟩ := h
+    split at h
+    · cases h
+    · rename_i hc
+      cases h
+      exact .instr (by simpa using hc) (by simp)
   · cases h
 
 /-! ## The placements -/

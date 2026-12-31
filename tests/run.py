@@ -35,11 +35,14 @@ for name, level in ("parity_c", ""), ("parity_O0", "_O0"), ("parity_Os", "_Os"):
     compiled[name] = ["-" + (level[1:] or "O2"), f"-DNAME(f)=f##{level}" if level else "-DNAME(f)=f", "parity_c.c"]
 for name, level in ("floats_c", ""), ("floats_O0", "_O0"), ("floats_Os", "_Os"):
     compiled[name] = ["-" + (level[1:] or "O2"), f"-DNAME(f)=f##{level}" if level else "-DNAME(f)=f", "floats_c.c"]
+for name, level in ("atomics_c", ""), ("atomics_O0", "_O0"), ("atomics_Os", "_Os"):
+    compiled[name] = ["-" + (level[1:] or "O2"), f"-DNAME(f)=f##{level}" if level else "-DNAME(f)=f", "atomics_c.c"]
 compiled["vectors_c"] = ["-O3", "-DNAME(f)=f", "vectors_c.c"]
 programs = {"words": (["12"], (here / "programs/words.c").read_text()), "calls": (["one", "two"], ""),
             "format": ([], "1 2 3,4;5x 77 end word"),
             "numbers": ([], "3.5 -1.25 1e3 2.5 0.1 7 -0 1e-3 0x1p4 12.75 stop 6.5"),
-            "jumps": ([], ""), "exits": ([], ""), "mathlib": ([], "")}   # their arguments and their input
+            "jumps": ([], ""), "exits": ([], ""), "signals": ([], ""),
+            "mathlib": ([], "")}   # their arguments and their input
 with_libm = {"mathlib"}   # linked with libm/*.s on both machines
 levels = "O0", "O2"
 for name in programs:
@@ -48,7 +51,7 @@ for name in programs:
                                                 f"programs/{name}.c"]
 sources = [here / f"{n}.s"
            for n in ("hand", "rotate", "tables", "signed", "wide", "narrow", "bind_a", "bind_b", "statics", "pointers",
-                     "strings", "small", "parity", "floats", *(c for c in compiled if "/" not in c))]
+                     "strings", "small", "parity", "floats", "atomics", *(c for c in compiled if "/" not in c))]
 
 
 def x86arm(files, out):
@@ -148,6 +151,9 @@ def program(name, level, d):
     for link in "-static", "-no-pie", "-DX86_STACK_AT=0x10000000":   # the last has the program's stack below the other one
         subprocess.run([CC_ARM, "-O1", *(["-static"] if link[1] == "D" else []), link, "-o", base + link, base + "_arm.s", *runtime, "-lm"], check=True)
         got = run([*RUN_ARM, base + link])
+        if name == "signals" and RUN_ARM == ["qemu-aarch64"] and got == want:
+            # else a signal comes only between the blocks of instructions that qemu translates at once
+            got = run([*RUN_ARM, "-one-insn-per-tb", base + link])
         if got != want:
             lines = [(x, y) for x, y in zip((want[0] + want[1]).splitlines(), (got[0] + got[1]).splitlines()) if x != y]
             wrong.append(f"{link}: status {want[2]} and {got[2]}, first difference {lines[:1]}")

@@ -1,4 +1,4 @@
-import X86Arm.MicroSound
+import X86Arm.AtomicSound
 import X86Arm.Machine
 
 /-!
@@ -42,6 +42,7 @@ def I.Step (A : String → Int64) (Rd Wr : Nat → Prop) (i : I) (t t' : VState)
   match i with
   | .m i => i.Step A Rd Wr t.a t'.a ∧ t'.v = t.v
   | .v i => i.Step Rd Wr t t'
+  | .a i => i.Step Rd Wr t.a t'.a ∧ t'.v = t.v
 
 /-- A list of instructions, one after the other. -/
 def ISteps (A : String → Int64) (Rd Wr : Nat → Prop) : List I → VState → VState → Prop
@@ -129,6 +130,11 @@ theorem ins_sound [Labels] {A : String → Int64} (i : I) (hA : ∀ l, label! l 
   | v v =>
     obtain ⟨t', h1, r⟩ := V.sound v t b h
     exact ⟨t', h1, fun p Ex post hx hp => ⟨hx, r _ _ _ hp⟩⟩
+  | a i =>
+    obtain ⟨h1, h2⟩ := h
+    obtain ⟨u, h3, r⟩ := Amo.sound i t.cpu b.a h1
+    refine ⟨⟨u, t.vec⟩, ?_, fun p Ex post hx hp => ⟨hx, allP_lift.mpr (r _ _ _ hp)⟩⟩
+    cases b; cases h2; cases h3; rfl
 
 end
 

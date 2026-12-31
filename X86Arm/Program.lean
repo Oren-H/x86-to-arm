@@ -95,6 +95,12 @@ theorem dir_next (h4 : Four bs.flatten) (h : trBlocks L p = some bs)
     · cases ht
     · cases ht
       exact fp_next hl hlt hb h1 hr x1 x2
+  · simp only [Option.bind_eq_some_iff] at ht
+    obtain ⟨c, h1, ht⟩ := ht
+    split at ht
+    · cases ht
+    · cases ht
+      exact atomic_next hl hlt hb h1 hr x1 x2
   · cases ht
 
 /-- **States that belong together**: the x86-64 state has `post1` and is in the run `E2`, or has `post2` and is in the

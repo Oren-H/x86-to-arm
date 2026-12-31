@@ -1,4 +1,5 @@
 import X86Arm.IntOps
+import X86Arm.AtomicOps
 import X86Arm.Place
 import X86Arm.Parity
 
@@ -163,6 +164,26 @@ theorem fp_next {m : Nat} {f : Live} {i : XFp} (hlt : m < p.length) {c : List I}
   have a2 : Agree (@Labels.label! (arm bs).toExecutable.labels) (fun l => L l = some .none) l2 :=
     fun n hn => (hl.clean (by simpa using hn)).2
   obtain ⟨s', b, i1, i2, i3⟩ := trFp_sim i hop (b := absV t) ⟨hr.rel, hr.vec, hr.pf⟩ ⟨l1, a1, _, _, _, _, x1.2⟩
+  obtain ⟨t', rfl, r⟩ := run_isteps (q := arm bs) (i := idx bs m) (fun j x hj => flatten_get hb (by simp [hj])) i1
+  refine ⟨_, s', t', _, _, _, .dir (m + 1) hlt, ⟨i2.rel, i2.vec, i2.pf⟩, @i3 l1 a1 _ _ _ _ _ _ x1.2,
+    @i3 l2 a2 _ _ _ _ _ _ x2.2, fun post hp => r post ?_⟩
+  have := idx_succ hb
+  rw [List.length_map] at this
+  rw [← this]; exact hp
+
+/-- The atomic instructions. -/
+theorem atomic_next {m : Nat} {f : Live} {i : XAtomic} (hlt : m < p.length) {c : List I}
+    (hb : bs[m]? = some (c.map fun m => .instr m.ins))
+    (hop : trAtomic (fun l => L l = some .none) f (liveAt p (m + 1)) i = some c)
+    {s : XData} {t : VData} (hr : RelV f s t)
+    (x1 : One l1 Rd Wr Ex1 mid1 (.instr (.atomic i)) (ax p bs 1 m) (ax p bs 1 (m + 1)) s)
+    (x2 : One l2 Rd Wr Ex2 mid2 (.instr (.atomic i)) (ax p bs 2 m) (ax p bs 2 (m + 1)) s) :
+    Next Rd Wr p bs mid1 mid2 t (aa bs m) := by
+  have a1 : Agree (@Labels.label! (arm bs).toExecutable.labels) (fun l => L l = some .none) l1 :=
+    fun n hn => (hl.clean (by simpa using hn)).1
+  have a2 : Agree (@Labels.label! (arm bs).toExecutable.labels) (fun l => L l = some .none) l2 :=
+    fun n hn => (hl.clean (by simpa using hn)).2
+  obtain ⟨s', b, i1, i2, i3⟩ := trAtomic_sim i hop (b := absV t) ⟨hr.rel, hr.vec, hr.pf⟩ ⟨l1, a1, _, _, _, _, x1.2⟩
   obtain ⟨t', rfl, r⟩ := run_isteps (q := arm bs) (i := idx bs m) (fun j x hj => flatten_get hb (by simp [hj])) i1
   refine ⟨_, s', t', _, _, _, .dir (m + 1) hlt, ⟨i2.rel, i2.vec, i2.pf⟩, @i3 l1 a1 _ _ _ _ _ _ x1.2,
     @i3 l2 a2 _ _ _ _ _ _ x2.2, fun post hp => r post ?_⟩
