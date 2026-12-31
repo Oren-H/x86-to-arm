@@ -1,5 +1,6 @@
 import X86Arm.IntOps
 import X86Arm.Place
+import X86Arm.Parity
 
 /-!
 # One directive: an instruction, a jump, a call or a return, in both placements at once
@@ -129,29 +130,25 @@ theorem LabAt.clean {l3} (hl : LabAt L p bs l1 l2 l3) {n : Label} (hn : L n = so
 
 include hl
 
-/-- The operations that `trOp` translates. -/
+/-- The operations that `trInt` translates. -/
 theorem op_next {m : Nat} {f : Live} {w : Width} {op : XOp w} (hlt : m < p.length) {c : List M}
     (hb : bs[m]? = some (c.map fun m => .instr (.base m.arm)))
-    (hop : trOp (fun l => L l = some .none) f (liveAt p (m + 1)) op = some c)
-    (hpf : pfOk f (liveAt p (m + 1)) op c = true)
+    (hop : trInt (fun l => L l = some .none) f (liveAt p (m + 1)) op = some c)
     {s : XData} {t : VData} (hr : RelV f s t)
     (x1 : One l1 Rd Wr Ex1 mid1 (.instr (.base (.regular .W64 w op))) (ax p bs 1 m) (ax p bs 1 (m + 1)) s)
     (x2 : One l2 Rd Wr Ex2 mid2 (.instr (.base (.regular .W64 w op))) (ax p bs 2 m) (ax p bs 2 (m + 1)) s) :
     Next Rd Wr p bs mid1 mid2 t (aa bs m) := by
-  have x1 := (letI := l1; op_quiet op x1.op)
-  have x2 := (letI := l2; op_quiet op x2.op)
-  obtain ⟨s', a', i1, i2, i3⟩ := trOp_sim (A := @Labels.label! (arm bs).toExecutable.labels) op hop hr.rel hr.pf
-    ⟨l1, fun n hn => (hl.clean (by simpa using hn)).1, _, _, _, _, _, x1⟩
+  have a1 : Agree (@Labels.label! (arm bs).toExecutable.labels) (fun l => L l = some .none) l1 :=
+    fun n hn => (hl.clean (by simpa using hn)).1
+  have a2 : Agree (@Labels.label! (arm bs).toExecutable.labels) (fun l => L l = some .none) l2 :=
+    fun n hn => (hl.clean (by simpa using hn)).2
+  obtain ⟨s', a', i1, i2, i3, i4, i5⟩ := trInt_sim op hop hr.rel hr.pf ⟨l1, a1, _, _, _, _, _, x1.op⟩
   obtain ⟨t', rfl, tv, r⟩ := run_steps (q := arm bs) (i := idx bs m) (fun j x hj => flatten_get hb (by simp [hj])) i1
-  obtain ⟨⟨z1, z2⟩, x1⟩ := allP_quiet (@i3 l1 (fun n hn => (hl.clean (by simpa using hn)).1) _ _ _ _ _ _ _ x1)
-  obtain ⟨_, x2⟩ := allP_quiet (@i3 l2 (fun n hn => (hl.clean (by simpa using hn)).2) _ _ _ _ _ _ _ x2)
-  refine ⟨_, s', t', _, _, _, .dir (m + 1) hlt, hr.cpu i2 tv z1 fun hv => ?_, x1, x2, fun post hp => r post ?_⟩
-  · simp only [pfOk, hv, Bool.not_true, Bool.false_or, Bool.and_eq_true] at hpf
-    rw [z2 hpf.1.2]
-    exact (congrArg (·.v) (steps_flags hpf.2 i1)).trans (hr.pf hpf.1.1)
-  · have := idx_succ hb
-    rw [List.length_map] at this
-    rw [← this]; exact hp
+  refine ⟨_, s', t', _, _, _, .dir (m + 1) hlt, hr.cpu i2 tv i4 i3, @i5 l1 a1 _ _ _ _ _ _ _ x1.op, @i5 l2 a2 _ _ _ _ _ _ _ x2.op,
+    fun post hp => r post ?_⟩
+  have := idx_succ hb
+  rw [List.length_map] at this
+  rw [← this]; exact hp
 
 /-- The instructions for floating point. -/
 theorem fp_next {m : Nat} {f : Live} {i : XFp} (hlt : m < p.length) {c : List I}

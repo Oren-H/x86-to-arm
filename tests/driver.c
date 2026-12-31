@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "floats.h"
+#include "parity.h"
 typedef uint64_t u64;
 
 #ifdef ARM
@@ -65,6 +66,10 @@ static double call_direct(void *f, double a, float b, int64_t i, double c, float
   X(char_quot5##O, 64) X(short_quot3##O, 64) X(short_quot10##O, 64) X(char_quot3##O, 64) X(short_powers##O, 64) \
   X(char_powers##O, 64) X(short_shift##O, 64) X(char_shift##O, 64) X(ushort_shift##O, 64) X(uchar_shift##O, 64) \
   X(short_div##O, 64) X(short_compare##O, 64) X(char_compare##O, 64) X(widen##O, 64) X(char_to_short##O, 64)
+#define PARITY_C(X, O) \
+  X(par8##O) X(par16##O) X(par32##O) X(par64##O) X(par128##O) X(even32##O) X(even8##O) X(par_choose##O) X(par_choose8##O) \
+  X(par_choose64##O) X(par_branch##O) X(par_branch8##O) X(par_mask##O) X(par_zero##O) X(par_popcount##O) X(lfsr##O) \
+  X(par_bytes##O) X(hamming##O)
 #define FLOATS_C(X, O) \
   X(f_poly##O) X(f_polyf##O) X(f_mixed##O) X(f_compare##O) X(f_comparef##O) X(f_choose##O) X(f_sign##O) X(f_root##O) X(f_from##O) \
   X(f_to##O) X(f_newton##O) X(f_mandel##O) X(f_struct##O) X(f_matrix##O) X(f_many##O) X(f_table##O) X(f_exponent##O) X(f_constants##O)
@@ -79,6 +84,7 @@ static double call_direct(void *f, double a, float b, int64_t i, double c, float
 #define DECLARE1(f) extern void f(void);
 FLOATS(DECLARE1) INTEGERS(DECLARE1) VECTORS(DECLARE1) VECTORS_F(DECLARE1) FLOATS_C(DECLARE1,) FLOATS_C(DECLARE1, _O0) FLOATS_C(DECLARE1, _Os)
 FUNCTIONS(DECLARE) NARROW(DECLARE,) NARROW(DECLARE, _O0) SMALL(DECLARE,) SMALL(DECLARE, _O0) SMALL(DECLARE, _Os)
+PARITY(DECLARE1) PARITY_C(DECLARE1,) PARITY_C(DECLARE1, _O0) PARITY_C(DECLARE1, _Os)
 #define BYTES(O) put##O(void), crc_step##O(void), swap16##O(void)
 extern void BYTES(), BYTES(_O0), BYTES(_Os);
 #define ARRAYS(O) sum_short##O(void), sum_char##O(void), max_short##O(void), dot##O(void), scale##O(void), fade##O(void)
@@ -105,6 +111,11 @@ static u64 arg(void) {
   u64 a = arg(), b = i % 5 ? arg() : a, c = arg(), d = i % 7 ? arg() : c; \
   u64 r = call((void *)f, a, b, c, d); if (w == 32) r = (uint32_t)r; \
   printf(#f " %llx %llx %llx %llx = %llx\n", (long long)a, (long long)b, (long long)c, (long long)d, (long long)r); }
+
+/* Every low byte of the first argument, and with it every one of the second. */
+#define EACH_BYTE(f) for (int i = 0; i < 1024; i++) { \
+  u64 a = (arg() & ~0xffull) | (i & 0xff), b = (arg() & ~0xffull) | (i * 5 + (i >> 8) & 0xff), c = arg(), d = arg(); \
+  printf(#f " %llx %llx %llx %llx = %llx\n", (long long)a, (long long)b, (long long)c, (long long)d, (long long)call((void *)f, a, b, c, d)); }
 
 /* The bits of numbers for floating point, one double or two floats: the ends of the ranges, zeros, infinities, NaNs of both
    kinds, and sizes where conversions to integers round or have no answer. */
@@ -226,6 +237,10 @@ int main(void) {
   SMALL(MANY,)
   SMALL(MANY, _O0)
   SMALL(MANY, _Os)
+  PARITY(EACH_BYTE)
+  PARITY_C(EACH_BYTE,)
+  PARITY_C(EACH_BYTE, _O0)
+  PARITY_C(EACH_BYTE, _Os)
   arrays();
   for (int n = 0; n < 200; n++) {
     unsigned char buf[200]; int64_t v[40]; u64 sum = 0;

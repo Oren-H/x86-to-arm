@@ -38,6 +38,12 @@
   such flag, so `Rel` says that it is clear, and `std`, which would set it, is refused.
 - **One bit** (`BitOps.lean`). `bsf` and `tzcnt` count the zeros at the other end of the reversed number. `bt` moves its bit
   to the top of a register with zeros below it, and a subtraction from 0 then borrows if it is 1.
+- **The parity flag of an integer** (`trPar`; `Parity.lean`). It says whether the low 8 bits of a result have an even number of
+  ones, and AArch64 has none. Where it is live, the operation is translated as if no flag were, and then `parityCode` folds the
+  byte of the result to 4 bits and looks these up in a constant, `0x9669`, which has a bit for each of the 16 numbers. That bit goes
+  to the top of a register, and a subtraction from 0 then overflows if it is 1: so V holds the flag, as after a comparison of floating point,
+  and instructions that write no flag may follow and overwrite the result. This writes the other flags, which must not be
+  live. The result is taken from its register after the operation, for `cmp` and `test` from scratch; one in memory is refused.
 - **Floating point** (`trFp`; `FloatCode.lean`, `FloatOps.lean`). `xmm0` to `xmm15` are `v0` to `v15`, and `v16` to `v19` are
   scratch. The numbers that `fadd` and the others compute are the same on both machines; what differs is:
   - *NaNs.* An operation without an answer, such as `0 / 0`, gives a NaN with a sign on x86-64 and one without on AArch64, so
@@ -50,7 +56,7 @@
     code is that comparison and a `bsl`, not `fmin`.
   - *Comparisons.* `ucomisd` tells by the parity flag that one operand is a NaN. `fcmp`, and a `fccmp` that changes the flags of
     that case only, give Z and C as they are kept for x86-64's `zf` and `cf`, and V for `pf`. So the annotation has a flag
-    `pf`, which is only ever live between such a comparison and its uses; instructions between them may write no flag.
+    `pf`, which is only ever live between such a comparison, or `parityCode`, and its uses; instructions between them may write no flag.
     x86-64 clears `sf` and `of`, which this code does not show: they must not be live.
   - *Conversions to integers* with no answer give `0x80000000` or `0x8000000000000000` on x86-64, the nearest integer or 0 on
     AArch64. The code detects that case and puts x86-64's number.
@@ -81,6 +87,7 @@ axioms of the three `..._exact` and of the last four.
 | `trFp_sim` | `IntOps.lean` | the code for each x86-64 instruction for floating point or on a vector of integers does what the instruction does |
 | `op_quiet` | `Quiet.lean` | the operations on integers change no vector register, and those of `keepsStatus` no flag |
 | `trOp_sim` | `Op.lean` | the code for each x86-64 operation other than jumps, calls and returns does what the operation does |
+| `trInt_sim` | `Parity.lean` | the same with the parity flag, which `trPar` computes where it is live |
 | `cwtd_exact`, `cltd_exact`, `cqto_exact` | `SmallDiv.lean`, `SignedDiv.lean` | the instructions that `Main.lean` puts for `cwtd`, `cltd` and `cqto` set `dx`, `edx` or `rdx` to the sign and change nothing else |
 | `data_place` | `Indirect.lean` | where the data of the AArch64 program is in memory, that of the x86-64 program is as well, in both placements |
 | `translate_sound` | `Program.lean` | the main theorem, about runs of whole programs |
@@ -198,7 +205,7 @@ The theorem is about `q`, a list of directives. These steps are outside it:
 
 ## What is tested
 
-`tests/run.py` runs about 1100 functions on both machines (AArch64 under qemu) and compares 1.1 million answers, and the
+`tests/run.py` runs about 1200 functions on both machines (AArch64 under qemu) and compares 1.2 million answers, and the
 output of six programs that use the C library, one of them with `setjmp` and `longjmp` out of a comparison of `qsort` and
 out of a handler of a signal, with signals, and with faults in a child process, and one that calls every function of `libm/`,
 musl's `sin`, `exp`, `pow`, `erf`, `tgamma`, the Bessel functions and their kin translated along with it, on 13000 numbers at the edges and at random: the results

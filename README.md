@@ -130,6 +130,9 @@ ARM code cannot call it directly. `x86_call` does the change, with a stack of it
   `bswap`, `setcc`, `cmovcc`, also with the registers `ah` to `dh`
 - `add`, `sub`, `adc`, `sbb`, `inc`, `dec`, `neg`, `not`, `and`, `or`, `xor`, `cmp`, `test`, `shl`, `shr`, `sar`; after an
   `adc` or `sbb` of 8 or 16 bits the zero flag must not be used
+- the parity flag of an integer (`jp`, `jnp`, `setp`, `cmovp` and so on, as gcc writes them for `__builtin_parity`), after `add`, `sub`, `adc`,
+  `sbb`, `and`, `or`, `xor`, `inc`, `dec`, `neg` and shifts by a number, of any width and with the result in a register, and after
+  `cmp` and `test`; no other flag of the same operation may be used
 - `rol`, `ror`, where the carry and overflow flags are not used afterwards, and `rorx`
 - `mul`, also with the test for an overflow that follows it in `calloc` and the like (`jo`; not for 8 bits); `imul` with
   one, two or three operands, where the carry and overflow flags are not used afterwards. Of 16 bits only `imul` with
@@ -174,8 +177,8 @@ Many of these only in some widths, or only where certain flags are not used afte
 [`X86Arm/Translate.lean`](X86Arm/Translate.lean) are the exact list.
 
 Not translated: vector instructions newer than SSE2 (SSE3 to SSE4, AVX), those of MMX, the x87 unit (`long double`, and
-`fmod` without `-fno-builtin-fmod`), changes of the rounding mode, the address of a label without `%rip` (`movq t(,%rax,8), %rax`), the parity flag of an integer, rotations through the carry (`rcl`, `rcr`), atomic instructions,
-system calls. Gaps that code from gcc runs into: the parity flag (`__builtin_parity`); `lock` (atomic variables); and debug information (`-g`). Of the C library: `fma`, `fmin`, `fmax`,
+`fmod` without `-fno-builtin-fmod`), changes of the rounding mode, the address of a label without `%rip` (`movq t(,%rax,8), %rax`), the parity flag of an integer together with other flags or of a result in memory, rotations through the carry (`rcl`, `rcr`), atomic instructions,
+system calls. Gaps that code from gcc runs into: `lock` (atomic variables); and debug information (`-g`). Of the C library: `fma`, `fmin`, `fmax`,
 `lrint`, `ilogb` and `long double`, whose NaNs, zeros or sizes differ on ARM, `stat`, `fcntl`, `ioctl`, wide characters, whose data or numbers differ on ARM, and
 what takes a function other than `qsort`, `bsearch`, `signal` and `sigaction` (`atexit`, threads). A program that contains something
 that is not translated is refused as a whole, with the file and the line.
@@ -191,7 +194,7 @@ tools: where files share a name, such as gcc's `.L4`, `x86arm` gives each of the
 python3 tests/run.py      # a minute
 ```
 
-calls about 1100 functions, compiled and hand-written, on x86-64 and translated under qemu, and compares their 1.1 million
+calls about 1200 functions, compiled and hand-written, on x86-64 and translated under qemu, and compares their 1.2 million
 answers. It does the same with the output of six whole programs that use the C library, among them one with `setjmp`,
 signals and faults, and one that calls every function of `libm/` on 13000 numbers, whose results also have to be within 4
 units of the last place of glibc's (Python's `math`), or of an integral and the Wronskian for the Bessel functions, which

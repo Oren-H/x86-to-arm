@@ -147,8 +147,7 @@ theorem trDir_shape {L : LabelLive} {f live d b} (h : trDir L f live d = some b)
       · cases h
       · rename_i hc
         cases h
-        simp only [Bool.or_eq_true, not_or] at hc
-        exact .instr (by simpa using hc.1) (by simp)
+        exact .instr (by simpa using hc) (by simp)
   · simp only [Option.bind_eq_some_iff] at h
     obtain ⟨c, _, h⟩ := h
     split at h
