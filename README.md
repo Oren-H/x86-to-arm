@@ -224,6 +224,14 @@ interpreter with `-O2`, translates it along with `libm/`, and runs the suite wit
 both have to pass it and print the same, apart from times and the seeds of random numbers. `--source` and `--tests` take
 the archives instead of the downloads, and `--levels O2,O0` more settings of gcc.
 
+```bash
+python3 tests/mutate_runtime.py      # seven minutes
+```
+
+asks whether these tests would notice a bug in the hand-written code in `runtime/`, of which no theorem speaks: it leaves out
+one instruction at a time, or changes one place in the C code, and runs the test programs with that, isolated from the machine
+with `unshare`. It fails if a change is not noticed that is not on its list of those that cannot be, each with the reason.
+
 ## What is where
 
 | Path | Content |

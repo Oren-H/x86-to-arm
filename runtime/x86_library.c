@@ -99,7 +99,7 @@ int x86_sigaction(int sig, const struct sigaction *act, struct sigaction *old) {
 /* signal as glibc has it: the signal is held while its handler runs, and system calls go on after it */
 void *x86_signal(int sig, void *handler) {
   struct sigaction sa, old;
-  if (sig < 1 || sig > 64) { errno = EINVAL; return SIG_ERR; }
+  if (sig < 1 || sig > 64 || handler == SIG_ERR) { errno = EINVAL; return SIG_ERR; }
   sa.sa_handler = (void (*)(int))handler;
   sa.sa_flags = SA_RESTART;
   sigemptyset(&sa.sa_mask);

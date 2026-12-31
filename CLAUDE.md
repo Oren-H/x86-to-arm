@@ -69,6 +69,7 @@ python3 tests/run_zlib.py         # zlib before and after translation, two minut
 python3 tests/run_lua.py          # Lua and its test suite before and after translation, a minute; downloads them
 python3 tests/floats.py           # makes tests/floats.s and tests/floats.h
 python3 tests/small.py            # makes tests/small.s
+python3 tests/mutate_runtime.py   # would the tests notice a bug in runtime/? seven minutes; after a change there. FILE ... for some
 ```
 
 Setup: `elan` (it installs the Lean of `lean-toolchain`), and

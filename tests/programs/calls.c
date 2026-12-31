@@ -116,7 +116,8 @@ int main(int argc, char **argv) {
 
   opening("/nonexistent", O_RDONLY); opening("/", O_RDONLY | O_DIRECTORY); opening("/dev/null", O_RDONLY | O_DIRECTORY);
   opening("/dev/null", O_RDWR | O_CLOEXEC);
-  opening("/dev/null", O_WRONLY | O_CREAT | O_EXCL);
+  opening("/dev/null", O_WRONLY | O_CREAT | O_EXCL); opening("/dev/null", O_RDWR | O_DIRECT);
+  close(open("x86arm-mode.tmp", O_WRONLY | O_CREAT, 0700)); printf("%d\n", access("x86arm-mode.tmp", X_OK)); unlink("x86arm-mode.tmp");
   symlink("/dev/null", "x86arm-link.tmp"); opening("x86arm-link.tmp", O_RDONLY | O_NOFOLLOW);
   opening("x86arm-link.tmp", O_RDWR); unlink("x86arm-link.tmp"); opening("x86arm-link.tmp", O_RDONLY);
   char *end;

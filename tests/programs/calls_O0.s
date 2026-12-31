@@ -569,37 +569,39 @@ bye:
 .LC29:
 	.string	"/dev/null"
 .LC30:
-	.string	"x86arm-link.tmp"
+	.string	"x86arm-mode.tmp"
 .LC31:
-	.string	"99999999999999999999 x"
-.LC32:
-	.string	"%ld %s %d\n"
-.LC33:
-	.string	"%Y-%m-%d %H:%M:%S"
-.LC34:
-	.string	"%s %d\n"
-.LC35:
-	.string	"kept %d %d\n"
-.LC36:
-	.string	"%lu\n"
-.LC37:
-	.string	"x"
-.LC38:
-	.string	"-a"
-.LC39:
-	.string	"-b"
-.LC40:
-	.string	"value"
-.LC41:
-	.string	"rest"
-.LC42:
-	.string	""
-.LC43:
-	.string	"-%c %s\n"
-.LC44:
-	.string	"ab:"
-.LC45:
 	.string	"%d\n"
+.LC32:
+	.string	"x86arm-link.tmp"
+.LC33:
+	.string	"99999999999999999999 x"
+.LC34:
+	.string	"%ld %s %d\n"
+.LC35:
+	.string	"%Y-%m-%d %H:%M:%S"
+.LC36:
+	.string	"%s %d\n"
+.LC37:
+	.string	"kept %d %d\n"
+.LC38:
+	.string	"%lu\n"
+.LC39:
+	.string	"x"
+.LC40:
+	.string	"-a"
+.LC41:
+	.string	"-b"
+.LC42:
+	.string	"value"
+.LC43:
+	.string	"rest"
+.LC44:
+	.string	""
+.LC45:
+	.string	"-%c %s\n"
+.LC46:
+	.string	"ab:"
 	.text
 	.globl	main
 	.type	main, @function
@@ -1227,24 +1229,48 @@ main:
 	leaq	.LC29(%rip), %rax
 	movq	%rax, %rdi
 	call	opening
+	movl	$16386, %esi
+	leaq	.LC29(%rip), %rax
+	movq	%rax, %rdi
+	call	opening
+	movl	$448, %edx
+	movl	$65, %esi
 	leaq	.LC30(%rip), %rax
+	movq	%rax, %rdi
+	movl	$0, %eax
+	call	open@PLT
+	movl	%eax, %edi
+	call	close@PLT
+	movl	$1, %esi
+	leaq	.LC30(%rip), %rax
+	movq	%rax, %rdi
+	call	access@PLT
+	movl	%eax, %esi
+	leaq	.LC31(%rip), %rax
+	movq	%rax, %rdi
+	movl	$0, %eax
+	call	printf@PLT
+	leaq	.LC30(%rip), %rax
+	movq	%rax, %rdi
+	call	unlink@PLT
+	leaq	.LC32(%rip), %rax
 	movq	%rax, %rsi
 	leaq	.LC29(%rip), %rax
 	movq	%rax, %rdi
 	call	symlink@PLT
 	movl	$131072, %esi
-	leaq	.LC30(%rip), %rax
+	leaq	.LC32(%rip), %rax
 	movq	%rax, %rdi
 	call	opening
 	movl	$2, %esi
-	leaq	.LC30(%rip), %rax
+	leaq	.LC32(%rip), %rax
 	movq	%rax, %rdi
 	call	opening
-	leaq	.LC30(%rip), %rax
+	leaq	.LC32(%rip), %rax
 	movq	%rax, %rdi
 	call	unlink@PLT
 	movl	$0, %esi
-	leaq	.LC30(%rip), %rax
+	leaq	.LC32(%rip), %rax
 	movq	%rax, %rdi
 	call	opening
 	call	__errno_location@PLT
@@ -1252,7 +1278,7 @@ main:
 	leaq	-2024(%rbp), %rax
 	movl	$10, %edx
 	movq	%rax, %rsi
-	leaq	.LC31(%rip), %rax
+	leaq	.LC33(%rip), %rax
 	movq	%rax, %rdi
 	call	__isoc23_strtol@PLT
 	movq	%rax, -136(%rbp)
@@ -1264,7 +1290,7 @@ main:
 	movq	-2024(%rbp), %rdx
 	movq	-136(%rbp), %rax
 	movq	%rax, %rsi
-	leaq	.LC32(%rip), %rax
+	leaq	.LC34(%rip), %rax
 	movq	%rax, %rdi
 	movl	$0, %eax
 	call	printf@PLT
@@ -1277,35 +1303,35 @@ main:
 	movq	%rax, %rdx
 	leaq	-2168(%rbp), %rax
 	movq	%rdx, %rcx
-	leaq	.LC33(%rip), %rdx
+	leaq	.LC35(%rip), %rdx
 	movl	$80, %esi
 	movq	%rax, %rdi
 	call	strftime@PLT
 	movl	-2060(%rbp), %edx
 	leaq	-2168(%rbp), %rax
 	movq	%rax, %rsi
-	leaq	.LC34(%rip), %rax
-	movq	%rax, %rdi
-	movl	$0, %eax
-	call	printf@PLT
-	leaq	.LC35(%rip), %rax
-	movq	%rax, %rdi
-	call	kept@PLT
-	movq	%rax, %rsi
 	leaq	.LC36(%rip), %rax
 	movq	%rax, %rdi
 	movl	$0, %eax
 	call	printf@PLT
-	movl	$0, opterr(%rip)
 	leaq	.LC37(%rip), %rax
-	movq	%rax, -2216(%rbp)
+	movq	%rax, %rdi
+	call	kept@PLT
+	movq	%rax, %rsi
 	leaq	.LC38(%rip), %rax
-	movq	%rax, -2208(%rbp)
+	movq	%rax, %rdi
+	movl	$0, %eax
+	call	printf@PLT
+	movl	$0, opterr(%rip)
 	leaq	.LC39(%rip), %rax
-	movq	%rax, -2200(%rbp)
+	movq	%rax, -2216(%rbp)
 	leaq	.LC40(%rip), %rax
-	movq	%rax, -2192(%rbp)
+	movq	%rax, -2208(%rbp)
 	leaq	.LC41(%rip), %rax
+	movq	%rax, -2200(%rbp)
+	leaq	.LC42(%rip), %rax
+	movq	%rax, -2192(%rbp)
+	leaq	.LC43(%rip), %rax
 	movq	%rax, -2184(%rbp)
 	movq	$0, -2176(%rbp)
 	jmp	.L53
@@ -1315,18 +1341,18 @@ main:
 	movq	optarg(%rip), %rax
 	jmp	.L55
 .L54:
-	leaq	.LC42(%rip), %rax
+	leaq	.LC44(%rip), %rax
 .L55:
 	movl	-140(%rbp), %ecx
 	movq	%rax, %rdx
 	movl	%ecx, %esi
-	leaq	.LC43(%rip), %rax
+	leaq	.LC45(%rip), %rax
 	movq	%rax, %rdi
 	movl	$0, %eax
 	call	printf@PLT
 .L53:
 	leaq	-2216(%rbp), %rax
-	leaq	.LC44(%rip), %rdx
+	leaq	.LC46(%rip), %rdx
 	movq	%rax, %rsi
 	movl	$5, %edi
 	call	getopt@PLT
@@ -1335,7 +1361,7 @@ main:
 	jne	.L56
 	movl	optind(%rip), %eax
 	movl	%eax, %esi
-	leaq	.LC45(%rip), %rax
+	leaq	.LC31(%rip), %rax
 	movq	%rax, %rdi
 	movl	$0, %eax
 	call	printf@PLT

@@ -320,6 +320,228 @@ sort_escape:
 	leave
 	ret
 	.size	sort_escape, .-sort_escape
+#APP
+	.globl registers
+registers:
+pushq %rbx
+pushq %rbp
+pushq %r12
+pushq %r13
+pushq %r14
+pushq %r15
+subq $24, %rsp
+movq %rdi, 0(%rsp)
+movq %rdx, 8(%rsp)
+movl $1, %ebx
+movl $0x20, %ebp
+movl $0x300, %r12d
+movl $0x4000, %r13d
+movl $0x50000, %r14d
+movl $0x600000, %r15d
+call __sigsetjmp@PLT
+testl %eax, %eax
+jne .Lagain
+movq 8(%rsp), %rdx
+leaq (%rbx,%rbp), %rcx
+addq %r12, %rcx
+addq %r13, %rcx
+addq %r14, %rcx
+addq %r15, %rcx
+movq %rcx, 0(%rdx)
+addq $8, %rdx
+xorl %ebx, %ebx
+xorl %ebp, %ebp
+xorl %r12d, %r12d
+xorl %r13d, %r13d
+xorl %r14d, %r14d
+xorl %r15d, %r15d
+movq 0(%rsp), %rdi
+movl $7, %esi
+subq $256, %rsp
+call siglongjmp@PLT
+.Lagain:
+movl %eax, %eax
+shlq $32, %rax
+addq %rbx, %rax
+addq %rbp, %rax
+addq %r12, %rax
+addq %r13, %rax
+addq %r14, %rax
+addq %r15, %rax
+addq $24, %rsp
+popq %r15
+popq %r14
+popq %r13
+popq %r12
+popq %rbp
+popq %rbx
+ret
+
+	.section	.rodata
+.LC8:
+	.string	"registers: %lx %lx %lx %lx\n"
+#NO_APP
+	.text
+	.type	kept, @function
+kept:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	subq	$256, %rsp
+	movl	%edi, -244(%rbp)
+	movq	$0, -232(%rbp)
+	movq	$4660, -224(%rbp)
+	movq	$22136, -216(%rbp)
+	leaq	-232(%rbp), %rdx
+	movl	-244(%rbp), %ecx
+	leaq	-208(%rbp), %rax
+	movl	%ecx, %esi
+	movq	%rax, %rdi
+	call	registers@PLT
+	movq	%rax, -8(%rbp)
+	movq	-216(%rbp), %rsi
+	movq	-224(%rbp), %rcx
+	movq	-232(%rbp), %rax
+	movq	-8(%rbp), %rdx
+	movq	%rsi, %r8
+	movq	%rax, %rsi
+	leaq	.LC8(%rip), %rax
+	movq	%rax, %rdi
+	movl	$0, %eax
+	call	printf@PLT
+	nop
+	leave
+	ret
+	.size	kept, .-kept
+	.local	sort_stack
+	.comm	sort_stack,4,4
+	.type	hops, @function
+hops:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	subq	$240, %rsp
+	movq	%rdi, -232(%rbp)
+	movq	%rsi, -240(%rbp)
+	movl	$0, -212(%rbp)
+	movl	comparisons(%rip), %eax
+	addl	$1, %eax
+	movl	%eax, comparisons(%rip)
+#APP
+# 103 "programs/jumps.c" 1
+	movq %rsp, %rax
+# 0 "" 2
+#NO_APP
+	movq	%rax, -8(%rbp)
+	movq	-8(%rbp), %rax
+	andl	$15, %eax
+	movl	%eax, %edx
+	movl	sort_stack(%rip), %eax
+	orl	%edx, %eax
+	movl	%eax, sort_stack(%rip)
+	leaq	-208(%rbp), %rax
+	movl	$1, %esi
+	movq	%rax, %rdi
+	call	__sigsetjmp@PLT
+	testl	%eax, %eax
+	jne	.L31
+	movl	comparisons(%rip), %eax
+	andl	$1, %eax
+	testl	%eax, %eax
+	je	.L31
+	leaq	-208(%rbp), %rax
+	movl	$1, %esi
+	movq	%rax, %rdi
+	call	siglongjmp@PLT
+.L31:
+	movl	-212(%rbp), %eax
+	addl	$1, %eax
+	movl	%eax, -212(%rbp)
+	movl	-212(%rbp), %eax
+	cmpl	$1, %eax
+	jne	.L32
+	movq	-240(%rbp), %rdx
+	movq	-232(%rbp), %rax
+	movq	%rdx, %rsi
+	movq	%rax, %rdi
+	call	ints
+	jmp	.L34
+.L32:
+	movl	$0, %eax
+.L34:
+	leave
+	ret
+	.size	hops, .-hops
+	.section	.rodata
+.LC9:
+	.string	"%d comparisons, stack %d:"
+.LC10:
+	.string	" %d"
+	.text
+	.type	sort_hops, @function
+sort_hops:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	subq	$96, %rsp
+	movl	$0, -4(%rbp)
+	jmp	.L36
+.L37:
+	movl	-4(%rbp), %eax
+	imull	$7919, %eax, %eax
+	movslq	%eax, %rdx
+	imulq	$-1307163959, %rdx, %rdx
+	shrq	$32, %rdx
+	addl	%eax, %edx
+	sarl	$4, %edx
+	movl	%eax, %ecx
+	sarl	$31, %ecx
+	subl	%ecx, %edx
+	imull	$23, %edx, %ecx
+	subl	%ecx, %eax
+	movl	%eax, %edx
+	movl	-4(%rbp), %eax
+	cltq
+	movl	%edx, -88(%rbp,%rax,4)
+	addl	$1, -4(%rbp)
+.L36:
+	cmpl	$19, -4(%rbp)
+	jle	.L37
+	movl	$0, sort_stack(%rip)
+	movl	sort_stack(%rip), %eax
+	movl	%eax, comparisons(%rip)
+	leaq	-88(%rbp), %rax
+	leaq	hops(%rip), %rdx
+	movq	%rdx, %rcx
+	movl	$4, %edx
+	movl	$20, %esi
+	movq	%rax, %rdi
+	call	qsort@PLT
+	movl	sort_stack(%rip), %edx
+	movl	comparisons(%rip), %eax
+	movl	%eax, %esi
+	leaq	.LC9(%rip), %rax
+	movq	%rax, %rdi
+	movl	$0, %eax
+	call	printf@PLT
+	movl	$0, -8(%rbp)
+	jmp	.L38
+.L39:
+	movl	-8(%rbp), %eax
+	cltq
+	movl	-88(%rbp,%rax,4), %eax
+	movl	%eax, %esi
+	leaq	.LC10(%rip), %rax
+	movq	%rax, %rdi
+	movl	$0, %eax
+	call	printf@PLT
+	addl	$1, -8(%rbp)
+.L38:
+	cmpl	$19, -8(%rbp)
+	jle	.L39
+	movl	$10, %edi
+	call	putchar@PLT
+	nop
+	leave
+	ret
+	.size	sort_hops, .-sort_hops
 	.type	on_signal, @function
 on_signal:
 	pushq	%rbp
@@ -349,23 +571,23 @@ on_info:
 	movq	-32(%rbp), %rax
 	movl	(%rax), %eax
 	cmpl	%eax, -20(%rbp)
-	jne	.L30
+	jne	.L42
 	movl	$100, %eax
-	jmp	.L31
-.L30:
+	jmp	.L43
+.L42:
 	movl	$0, %eax
-.L31:
+.L43:
 	leal	(%rax,%rdx), %r12d
 	movq	-32(%rbp), %rax
 	movl	16(%rax), %ebx
 	call	getpid@PLT
 	cmpl	%eax, %ebx
-	jne	.L32
+	jne	.L44
 	movl	$10, %eax
-	jmp	.L33
-.L32:
+	jmp	.L45
+.L44:
 	movl	$0, %eax
-.L33:
+.L45:
 	leal	(%rax,%r12), %edx
 	movq	-32(%rbp), %rax
 	movl	8(%rax), %eax
@@ -394,31 +616,31 @@ escape:
 	call	siglongjmp@PLT
 	.size	escape, .-escape
 	.section	.rodata
-.LC8:
-	.string	"%d %d\n"
-.LC9:
-	.string	"%d %x\n"
-.LC10:
-	.string	"%d %x %d\n"
 .LC11:
-	.string	"%d %d %d %x\n"
+	.string	"%d %d\n"
 .LC12:
-	.string	"blocked: %d %d\n"
+	.string	"%d %x\n"
 .LC13:
-	.string	"pending: %d\n"
+	.string	"%d %x %d\n"
 .LC14:
-	.string	"delivered: %d\n"
+	.string	"%d %d %d %x\n"
 .LC15:
-	.string	"not here"
+	.string	"blocked: %d %d\n"
 .LC16:
-	.string	"escaped"
+	.string	"pending: %d\n"
 .LC17:
-	.string	"escaped again"
+	.string	"delivered: %d\n"
 .LC18:
-	.string	"escaped without the mask"
+	.string	"not here"
 .LC19:
-	.string	"held: %d\n"
+	.string	"escaped"
 .LC20:
+	.string	"escaped again"
+.LC21:
+	.string	"escaped without the mask"
+.LC22:
+	.string	"held: %d\n"
+.LC23:
 	.string	"released: %d\n"
 	.text
 	.type	signals, @function
@@ -449,7 +671,7 @@ signals:
 	movl	last(%rip), %edx
 	movl	seen(%rip), %eax
 	movl	%eax, %esi
-	leaq	.LC8(%rip), %rax
+	leaq	.LC11(%rip), %rax
 	movq	%rax, %rdi
 	movl	$0, %eax
 	call	printf@PLT
@@ -497,7 +719,7 @@ signals:
 	sete	%al
 	movzbl	%al, %eax
 	movl	%eax, %esi
-	leaq	.LC9(%rip), %rax
+	leaq	.LC12(%rip), %rax
 	movq	%rax, %rdi
 	movl	$0, %eax
 	call	printf@PLT
@@ -537,7 +759,7 @@ signals:
 	sete	%al
 	movzbl	%al, %eax
 	movl	%eax, %esi
-	leaq	.LC10(%rip), %rax
+	leaq	.LC13(%rip), %rax
 	movq	%rax, %rdi
 	movl	$0, %eax
 	call	printf@PLT
@@ -558,7 +780,7 @@ signals:
 	sete	%al
 	movzbl	%al, %eax
 	movl	%eax, %esi
-	leaq	.LC10(%rip), %rax
+	leaq	.LC13(%rip), %rax
 	movq	%rax, %rdi
 	movl	$0, %eax
 	call	printf@PLT
@@ -586,7 +808,7 @@ signals:
 	movl	seen(%rip), %eax
 	movl	%esi, %r8d
 	movl	%eax, %esi
-	leaq	.LC11(%rip), %rax
+	leaq	.LC14(%rip), %rax
 	movq	%rax, %rdi
 	movl	$0, %eax
 	call	printf@PLT
@@ -616,7 +838,7 @@ signals:
 	movl	%eax, %edx
 	movl	seen(%rip), %eax
 	movl	%eax, %esi
-	leaq	.LC12(%rip), %rax
+	leaq	.LC15(%rip), %rax
 	movq	%rax, %rdi
 	movl	$0, %eax
 	call	printf@PLT
@@ -628,7 +850,7 @@ signals:
 	movq	%rax, %rdi
 	call	sigismember@PLT
 	movl	%eax, %esi
-	leaq	.LC13(%rip), %rax
+	leaq	.LC16(%rip), %rax
 	movq	%rax, %rdi
 	movl	$0, %eax
 	call	printf@PLT
@@ -639,7 +861,7 @@ signals:
 	call	sigprocmask@PLT
 	movl	seen(%rip), %eax
 	movl	%eax, %esi
-	leaq	.LC14(%rip), %rax
+	leaq	.LC17(%rip), %rax
 	movq	%rax, %rdi
 	movl	$0, %eax
 	call	printf@PLT
@@ -652,52 +874,52 @@ signals:
 	movq	%rax, %rdi
 	call	__sigsetjmp@PLT
 	testl	%eax, %eax
-	jne	.L37
+	jne	.L49
 	movl	$10, %edi
 	call	raise@PLT
-	leaq	.LC15(%rip), %rax
+	leaq	.LC18(%rip), %rax
 	movq	%rax, %rdi
 	call	puts@PLT
-	jmp	.L38
-.L37:
-	leaq	.LC16(%rip), %rax
+	jmp	.L50
+.L49:
+	leaq	.LC19(%rip), %rax
 	movq	%rax, %rdi
 	call	puts@PLT
-.L38:
+.L50:
 	movl	$1, %esi
 	leaq	sig_env(%rip), %rax
 	movq	%rax, %rdi
 	call	__sigsetjmp@PLT
 	testl	%eax, %eax
-	jne	.L39
+	jne	.L51
 	movl	$10, %edi
 	call	raise@PLT
-	leaq	.LC15(%rip), %rax
+	leaq	.LC18(%rip), %rax
 	movq	%rax, %rdi
 	call	puts@PLT
-	jmp	.L40
-.L39:
-	leaq	.LC17(%rip), %rax
+	jmp	.L52
+.L51:
+	leaq	.LC20(%rip), %rax
 	movq	%rax, %rdi
 	call	puts@PLT
-.L40:
+.L52:
 	movl	$0, %esi
 	leaq	sig_env(%rip), %rax
 	movq	%rax, %rdi
 	call	__sigsetjmp@PLT
 	testl	%eax, %eax
-	jne	.L41
+	jne	.L53
 	movl	$10, %edi
 	call	raise@PLT
-	leaq	.LC15(%rip), %rax
-	movq	%rax, %rdi
-	call	puts@PLT
-	jmp	.L42
-.L41:
 	leaq	.LC18(%rip), %rax
 	movq	%rax, %rdi
 	call	puts@PLT
-.L42:
+	jmp	.L54
+.L53:
+	leaq	.LC21(%rip), %rax
+	movq	%rax, %rdi
+	call	puts@PLT
+.L54:
 	leaq	on_signal(%rip), %rax
 	movq	%rax, %rsi
 	movl	$10, %edi
@@ -707,7 +929,7 @@ signals:
 	call	raise@PLT
 	movl	seen(%rip), %eax
 	movl	%eax, %esi
-	leaq	.LC19(%rip), %rax
+	leaq	.LC22(%rip), %rax
 	movq	%rax, %rdi
 	movl	$0, %eax
 	call	printf@PLT
@@ -721,7 +943,7 @@ signals:
 	call	sigprocmask@PLT
 	movl	seen(%rip), %eax
 	movl	%eax, %esi
-	leaq	.LC20(%rip), %rax
+	leaq	.LC23(%rip), %rax
 	movq	%rax, %rdi
 	movl	$0, %eax
 	call	printf@PLT
@@ -730,13 +952,551 @@ signals:
 	ret
 	.size	signals, .-signals
 	.section	.rodata
-.LC21:
-	.string	"/dev/null"
-.LC22:
-	.string	"signal"
-.LC23:
-	.string	"exit"
 .LC24:
+	.string	"%s:"
+	.text
+	.type	members, @function
+members:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	subq	$32, %rsp
+	movq	%rdi, -24(%rbp)
+	movq	%rsi, -32(%rbp)
+	movq	-24(%rbp), %rax
+	movq	%rax, %rsi
+	leaq	.LC24(%rip), %rax
+	movq	%rax, %rdi
+	movl	$0, %eax
+	call	printf@PLT
+	movl	$1, -4(%rbp)
+	jmp	.L56
+.L58:
+	cmpl	$32, -4(%rbp)
+	je	.L57
+	cmpl	$33, -4(%rbp)
+	je	.L57
+	movl	-4(%rbp), %edx
+	movq	-32(%rbp), %rax
+	movl	%edx, %esi
+	movq	%rax, %rdi
+	call	sigismember@PLT
+	cmpl	$1, %eax
+	jne	.L57
+	movl	-4(%rbp), %eax
+	movl	%eax, %esi
+	leaq	.LC10(%rip), %rax
+	movq	%rax, %rdi
+	movl	$0, %eax
+	call	printf@PLT
+.L57:
+	addl	$1, -4(%rbp)
+.L56:
+	cmpl	$64, -4(%rbp)
+	jle	.L58
+	movl	$10, %edi
+	call	putchar@PLT
+	nop
+	leave
+	ret
+	.size	members, .-members
+	.type	block, @function
+block:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	subq	$144, %rsp
+	movl	%edi, -132(%rbp)
+	movl	%esi, -136(%rbp)
+	movl	%edx, -140(%rbp)
+	leaq	-128(%rbp), %rax
+	movq	%rax, %rdi
+	call	sigemptyset@PLT
+	cmpl	$0, -132(%rbp)
+	je	.L60
+	movl	-132(%rbp), %edx
+	leaq	-128(%rbp), %rax
+	movl	%edx, %esi
+	movq	%rax, %rdi
+	call	sigaddset@PLT
+.L60:
+	cmpl	$0, -136(%rbp)
+	je	.L61
+	movl	-136(%rbp), %edx
+	leaq	-128(%rbp), %rax
+	movl	%edx, %esi
+	movq	%rax, %rdi
+	call	sigaddset@PLT
+.L61:
+	cmpl	$0, -140(%rbp)
+	je	.L62
+	movl	-140(%rbp), %edx
+	leaq	-128(%rbp), %rax
+	movl	%edx, %esi
+	movq	%rax, %rdi
+	call	sigaddset@PLT
+.L62:
+	leaq	-128(%rbp), %rax
+	movl	$0, %edx
+	movq	%rax, %rsi
+	movl	$2, %edi
+	call	sigprocmask@PLT
+	nop
+	leave
+	ret
+	.size	block, .-block
+	.section	.rodata
+.LC25:
+	.string	"mask saved"
+.LC26:
+	.string	"mask not saved"
+	.text
+	.type	masks, @function
+masks:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	subq	$352, %rsp
+	movl	%edi, -340(%rbp)
+	movl	$60, %edx
+	movl	$40, %esi
+	movl	$12, %edi
+	call	block
+	movl	-340(%rbp), %eax
+	movl	%eax, %esi
+	leaq	sig_env(%rip), %rax
+	movq	%rax, %rdi
+	call	__sigsetjmp@PLT
+	testl	%eax, %eax
+	jne	.L65
+	movl	$0, %edx
+	movl	$60, %esi
+	movl	$10, %edi
+	call	block
+	leaq	-200(%rbp), %rax
+	movl	$1, %esi
+	movq	%rax, %rdi
+	call	__sigsetjmp@PLT
+	testl	%eax, %eax
+	jne	.L65
+	movl	$1, %esi
+	leaq	sig_env(%rip), %rax
+	movq	%rax, %rdi
+	call	siglongjmp@PLT
+.L65:
+	leaq	-328(%rbp), %rax
+	movq	%rax, %rdx
+	movl	$0, %esi
+	movl	$2, %edi
+	call	sigprocmask@PLT
+	cmpl	$0, -340(%rbp)
+	je	.L66
+	leaq	.LC25(%rip), %rax
+	jmp	.L67
+.L66:
+	leaq	.LC26(%rip), %rax
+.L67:
+	leaq	-328(%rbp), %rdx
+	movq	%rdx, %rsi
+	movq	%rax, %rdi
+	call	members
+	movl	$0, %edx
+	movl	$0, %esi
+	movl	$0, %edi
+	call	block
+	nop
+	leave
+	ret
+	.size	masks, .-masks
+	.local	in_handler
+	.comm	in_handler,128,32
+	.local	handler_stack
+	.comm	handler_stack,4,4
+	.type	look, @function
+look:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	subq	$32, %rsp
+	movl	%edi, -20(%rbp)
+	movl	-20(%rbp), %eax
+	movl	%eax, last(%rip)
+#APP
+# 218 "programs/jumps.c" 1
+	movq %rsp, %rax
+# 0 "" 2
+#NO_APP
+	movq	%rax, -8(%rbp)
+	movq	-8(%rbp), %rax
+	andl	$15, %eax
+	movl	%eax, handler_stack(%rip)
+	leaq	in_handler(%rip), %rax
+	movq	%rax, %rdx
+	movl	$0, %esi
+	movl	$0, %edi
+	call	sigprocmask@PLT
+	nop
+	leave
+	ret
+	.size	look, .-look
+	.type	inner, @function
+inner:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	leaq	-196608(%rsp), %r11
+.LPSRL0:
+	subq	$4096, %rsp
+	orq	$0, (%rsp)
+	cmpq	%r11, %rsp
+	jne	.LPSRL0
+	subq	$3408, %rsp
+	movl	%edi, -200004(%rbp)
+	movl	-200004(%rbp), %ecx
+	leaq	-200000(%rbp), %rax
+	movl	$200000, %edx
+	movl	%ecx, %esi
+	movq	%rax, %rdi
+	call	memset@PLT
+	movl	-200004(%rbp), %eax
+	imull	$1000, %eax, %eax
+	cltq
+	movzbl	-200000(%rbp,%rax), %eax
+	movsbl	%al, %eax
+	movl	%eax, last(%rip)
+	nop
+	leave
+	ret
+	.size	inner, .-inner
+	.section	.rodata
+	.align 8
+.LC27:
+	.string	"%d bytes in a handler are the same after signal %d\n"
+	.text
+	.type	outer, @function
+outer:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	leaq	-196608(%rsp), %r11
+.LPSRL1:
+	subq	$4096, %rsp
+	orq	$0, (%rsp)
+	cmpq	%r11, %rsp
+	jne	.LPSRL1
+	subq	$3424, %rsp
+	movl	%edi, -200020(%rbp)
+	movl	$0, -4(%rbp)
+	movl	-200020(%rbp), %ecx
+	leaq	-200016(%rbp), %rax
+	movl	$200000, %edx
+	movl	%ecx, %esi
+	movq	%rax, %rdi
+	call	memset@PLT
+	movl	$12, %edi
+	call	raise@PLT
+	movq	$0, -16(%rbp)
+	jmp	.L71
+.L72:
+	leaq	-200016(%rbp), %rdx
+	movq	-16(%rbp), %rax
+	addq	%rdx, %rax
+	movzbl	(%rax), %eax
+	movsbl	%al, %eax
+	cmpl	%eax, -200020(%rbp)
+	sete	%al
+	movzbl	%al, %eax
+	addl	%eax, -4(%rbp)
+	addq	$1, -16(%rbp)
+.L71:
+	cmpq	$199999, -16(%rbp)
+	jbe	.L72
+	movl	last(%rip), %edx
+	movl	-4(%rbp), %eax
+	movl	%eax, %esi
+	leaq	.LC27(%rip), %rax
+	movq	%rax, %rdi
+	movl	$0, %eax
+	call	printf@PLT
+	nop
+	leave
+	ret
+	.size	outer, .-outer
+	.section	.rodata
+.LC28:
+	.string	"signal %d: %d %d"
+.LC29:
+	.string	" %d %x"
+.LC30:
+	.string	", %d %d"
+.LC31:
+	.string	" %d %d %x"
+.LC32:
+	.string	", %d %d %d\n"
+.LC33:
+	.string	"asked for"
+.LC34:
+	.string	"in the handler"
+.LC35:
+	.string	"stack %d\n"
+	.text
+	.type	dispositions, @function
+dispositions:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	subq	$336, %rsp
+	leaq	-176(%rbp), %rax
+	movl	$152, %edx
+	movl	$0, %esi
+	movq	%rax, %rdi
+	call	memset@PLT
+	leaq	look(%rip), %rax
+	movq	%rax, -176(%rbp)
+	movl	$1073741824, -40(%rbp)
+	leaq	-176(%rbp), %rax
+	addq	$8, %rax
+	movl	$12, %esi
+	movq	%rax, %rdi
+	call	sigaddset@PLT
+	leaq	-176(%rbp), %rax
+	addq	$8, %rax
+	movl	$50, %esi
+	movq	%rax, %rdi
+	call	sigaddset@PLT
+	movl	$0, -4(%rbp)
+	jmp	.L74
+.L77:
+	movl	-4(%rbp), %eax
+	leaq	0(,%rax,4), %rdx
+	leaq	numbers.0(%rip), %rax
+	movl	(%rdx,%rax), %eax
+	movl	%eax, -20(%rbp)
+	call	__errno_location@PLT
+	movl	$0, (%rax)
+	leaq	-328(%rbp), %rdx
+	movl	-20(%rbp), %eax
+	movl	$0, %esi
+	movl	%eax, %edi
+	call	sigaction@PLT
+	movl	%eax, -24(%rbp)
+	call	__errno_location@PLT
+	movl	(%rax), %ecx
+	movl	-24(%rbp), %edx
+	movl	-20(%rbp), %eax
+	movl	%eax, %esi
+	leaq	.LC28(%rip), %rax
+	movq	%rax, %rdi
+	movl	$0, %eax
+	call	printf@PLT
+	cmpl	$0, -24(%rbp)
+	jne	.L75
+	movl	-192(%rbp), %edx
+	movq	-328(%rbp), %rax
+	testq	%rax, %rax
+	sete	%al
+	movzbl	%al, %eax
+	movl	%eax, %esi
+	leaq	.LC29(%rip), %rax
+	movq	%rax, %rdi
+	movl	$0, %eax
+	call	printf@PLT
+.L75:
+	call	__errno_location@PLT
+	movl	$0, (%rax)
+	leaq	-176(%rbp), %rcx
+	movl	-20(%rbp), %eax
+	movl	$0, %edx
+	movq	%rcx, %rsi
+	movl	%eax, %edi
+	call	sigaction@PLT
+	movl	%eax, -24(%rbp)
+	call	__errno_location@PLT
+	movl	(%rax), %edx
+	movl	-24(%rbp), %eax
+	movl	%eax, %esi
+	leaq	.LC30(%rip), %rax
+	movq	%rax, %rdi
+	movl	$0, %eax
+	call	printf@PLT
+	leaq	-328(%rbp), %rdx
+	movl	-20(%rbp), %eax
+	movl	$0, %esi
+	movl	%eax, %edi
+	call	sigaction@PLT
+	movl	%eax, -24(%rbp)
+	cmpl	$0, -24(%rbp)
+	jne	.L76
+	movl	-192(%rbp), %ecx
+	movq	-328(%rbp), %rdx
+	leaq	look(%rip), %rax
+	cmpq	%rax, %rdx
+	sete	%al
+	movzbl	%al, %edx
+	movq	-328(%rbp), %rax
+	testq	%rax, %rax
+	sete	%al
+	movzbl	%al, %eax
+	movl	%eax, %esi
+	leaq	.LC31(%rip), %rax
+	movq	%rax, %rdi
+	movl	$0, %eax
+	call	printf@PLT
+.L76:
+	call	__errno_location@PLT
+	movl	$0, (%rax)
+	movl	-20(%rbp), %eax
+	movl	$0, %esi
+	movl	%eax, %edi
+	call	signal@PLT
+	movq	%rax, -16(%rbp)
+	call	__errno_location@PLT
+	movl	(%rax), %ecx
+	leaq	look(%rip), %rax
+	cmpq	%rax, -16(%rbp)
+	sete	%al
+	movzbl	%al, %edx
+	cmpq	$-1, -16(%rbp)
+	sete	%al
+	movzbl	%al, %eax
+	movl	%eax, %esi
+	leaq	.LC32(%rip), %rax
+	movq	%rax, %rdi
+	movl	$0, %eax
+	call	printf@PLT
+	addl	$1, -4(%rbp)
+.L74:
+	cmpl	$10, -4(%rbp)
+	jbe	.L77
+	leaq	-176(%rbp), %rax
+	movl	$0, %edx
+	movq	%rax, %rsi
+	movl	$10, %edi
+	call	sigaction@PLT
+	leaq	-328(%rbp), %rax
+	movq	%rax, %rdx
+	movl	$0, %esi
+	movl	$10, %edi
+	call	sigaction@PLT
+	movl	-192(%rbp), %edx
+	movq	-328(%rbp), %rcx
+	leaq	look(%rip), %rax
+	cmpq	%rax, %rcx
+	sete	%al
+	movzbl	%al, %eax
+	movl	%eax, %esi
+	leaq	.LC12(%rip), %rax
+	movq	%rax, %rdi
+	movl	$0, %eax
+	call	printf@PLT
+	leaq	-328(%rbp), %rax
+	addq	$8, %rax
+	movq	%rax, %rsi
+	leaq	.LC33(%rip), %rax
+	movq	%rax, %rdi
+	call	members
+	movl	$10, %edi
+	call	raise@PLT
+	leaq	in_handler(%rip), %rax
+	movq	%rax, %rsi
+	leaq	.LC34(%rip), %rax
+	movq	%rax, %rdi
+	call	members
+	movl	handler_stack(%rip), %eax
+	movl	%eax, %esi
+	leaq	.LC35(%rip), %rax
+	movq	%rax, %rdi
+	movl	$0, %eax
+	call	printf@PLT
+	leaq	look(%rip), %rax
+	movq	%rax, %rsi
+	movl	$60, %edi
+	call	signal@PLT
+	leaq	-328(%rbp), %rax
+	movq	%rax, %rdx
+	movl	$0, %esi
+	movl	$60, %edi
+	call	sigaction@PLT
+	movl	-192(%rbp), %edx
+	movq	-328(%rbp), %rcx
+	leaq	look(%rip), %rax
+	cmpq	%rax, %rcx
+	sete	%al
+	movzbl	%al, %eax
+	movl	%eax, %esi
+	leaq	.LC12(%rip), %rax
+	movq	%rax, %rdi
+	movl	$0, %eax
+	call	printf@PLT
+	leaq	-328(%rbp), %rax
+	addq	$8, %rax
+	movq	%rax, %rsi
+	leaq	.LC33(%rip), %rax
+	movq	%rax, %rdi
+	call	members
+	movl	$60, %edi
+	call	raise@PLT
+	movl	last(%rip), %eax
+	movl	%eax, %esi
+	leaq	.LC0(%rip), %rax
+	movq	%rax, %rdi
+	movl	$0, %eax
+	call	printf@PLT
+	leaq	in_handler(%rip), %rax
+	movq	%rax, %rsi
+	leaq	.LC34(%rip), %rax
+	movq	%rax, %rdi
+	call	members
+	call	__errno_location@PLT
+	movl	$0, (%rax)
+	movq	$-1, %rsi
+	movl	$10, %edi
+	call	signal@PLT
+	movq	%rax, -16(%rbp)
+	call	__errno_location@PLT
+	movl	(%rax), %edx
+	cmpq	$-1, -16(%rbp)
+	sete	%al
+	movzbl	%al, %eax
+	movl	%eax, %esi
+	leaq	.LC11(%rip), %rax
+	movq	%rax, %rdi
+	movl	$0, %eax
+	call	printf@PLT
+	leaq	on_signal(%rip), %rax
+	movq	%rax, -176(%rbp)
+	movl	$0, -40(%rbp)
+	leaq	-328(%rbp), %rdx
+	leaq	-176(%rbp), %rax
+	movq	%rax, %rsi
+	movl	$10, %edi
+	call	sigaction@PLT
+	movl	-192(%rbp), %edx
+	movq	-328(%rbp), %rcx
+	leaq	look(%rip), %rax
+	cmpq	%rax, %rcx
+	sete	%al
+	movzbl	%al, %eax
+	movl	%eax, %esi
+	leaq	.LC12(%rip), %rax
+	movq	%rax, %rdi
+	movl	$0, %eax
+	call	printf@PLT
+	leaq	outer(%rip), %rax
+	movq	%rax, %rsi
+	movl	$10, %edi
+	call	signal@PLT
+	leaq	inner(%rip), %rax
+	movq	%rax, %rsi
+	movl	$12, %edi
+	call	signal@PLT
+	movl	$10, %edi
+	call	raise@PLT
+	nop
+	leave
+	ret
+	.size	dispositions, .-dispositions
+	.section	.rodata
+.LC36:
+	.string	"/dev/null"
+.LC37:
+	.string	"signal"
+.LC38:
+	.string	"exit"
+.LC39:
 	.string	"%s: %s %d\n"
 	.text
 	.type	child, @function
@@ -752,9 +1512,9 @@ child:
 	call	fork@PLT
 	movl	%eax, -4(%rbp)
 	cmpl	$0, -4(%rbp)
-	jne	.L44
+	jne	.L79
 	movl	$1, %esi
-	leaq	.LC21(%rip), %rax
+	leaq	.LC36(%rip), %rax
 	movq	%rax, %rdi
 	movl	$0, %eax
 	call	open@PLT
@@ -765,7 +1525,7 @@ child:
 	call	*%rax
 	movl	$0, %edi
 	call	_exit@PLT
-.L44:
+.L79:
 	leaq	-8(%rbp), %rcx
 	movl	-4(%rbp), %eax
 	movl	$0, %edx
@@ -777,29 +1537,29 @@ child:
 	addl	$1, %eax
 	sarb	%al
 	testb	%al, %al
-	jle	.L45
+	jle	.L80
 	movl	-8(%rbp), %eax
 	andl	$127, %eax
-	jmp	.L46
-.L45:
+	jmp	.L81
+.L80:
 	movl	-8(%rbp), %eax
 	sarl	$8, %eax
 	movzbl	%al, %eax
-.L46:
+.L81:
 	movl	-8(%rbp), %edx
 	andl	$127, %edx
 	addl	$1, %edx
 	sarb	%dl
 	testb	%dl, %dl
-	jle	.L47
-	leaq	.LC22(%rip), %rdx
-	jmp	.L48
-.L47:
-	leaq	.LC23(%rip), %rdx
-.L48:
+	jle	.L82
+	leaq	.LC37(%rip), %rdx
+	jmp	.L83
+.L82:
+	leaq	.LC38(%rip), %rdx
+.L83:
 	movq	-24(%rbp), %rsi
 	movl	%eax, %ecx
-	leaq	.LC24(%rip), %rax
+	leaq	.LC39(%rip), %rax
 	movq	%rax, %rdi
 	movl	$0, %eax
 	call	printf@PLT
@@ -859,63 +1619,458 @@ fine:
 	movl	$3, %edi
 	call	_exit@PLT
 	.size	fine, .-fine
+	.type	default_again, @function
+default_again:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	leaq	on_signal(%rip), %rax
+	movq	%rax, %rsi
+	movl	$10, %edi
+	call	signal@PLT
+	movl	$0, %esi
+	movl	$10, %edi
+	call	signal@PLT
+	movl	$10, %edi
+	call	raise@PLT
+	nop
+	popq	%rbp
+	ret
+	.size	default_again, .-default_again
+	.type	checked_bail, @function
+checked_bail:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	subq	$16, %rsp
+	movq	%rdi, -8(%rbp)
+	movq	%rsi, -16(%rbp)
+	movl	comparisons(%rip), %eax
+	addl	$1, %eax
+	movl	%eax, comparisons(%rip)
+	movl	comparisons(%rip), %eax
+	cmpl	$7, %eax
+	jne	.L92
+	movl	$3, %esi
+	leaq	sort_env(%rip), %rax
+	movq	%rax, %rdi
+	call	__longjmp_chk@PLT
+.L92:
+	movq	-16(%rbp), %rdx
+	movq	-8(%rbp), %rax
+	movq	%rdx, %rsi
+	movq	%rax, %rdi
+	call	ints
+	leave
+	ret
+	.size	checked_bail, .-checked_bail
+	.type	mark, @function
+mark:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	subq	$3024, %rsp
+	movl	%edi, -3012(%rbp)
+	movl	-3012(%rbp), %ecx
+	leaq	-3000(%rbp), %rax
+	movl	$3000, %edx
+	movl	%ecx, %esi
+	movq	%rax, %rdi
+	call	memset@PLT
+	movl	-3012(%rbp), %eax
+	cltq
+	movzbl	-3000(%rbp,%rax), %eax
+	movsbl	%al, %eax
+	movl	%eax, last(%rip)
+	leaq	top(%rip), %rax
+	movq	%rax, %rdi
+	call	_setjmp@PLT
+	testl	%eax, %eax
+	je	.L97
+	leaq	.LC18(%rip), %rax
+	movq	%rax, %rdi
+	call	puts@PLT
+.L97:
+	nop
+	leave
+	ret
+	.size	mark, .-mark
+	.type	marks, @function
+marks:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	subq	$16, %rsp
+	movq	%rdi, -8(%rbp)
+	movq	%rsi, -16(%rbp)
+	movl	$1, %edi
+	call	mark
+	movq	-16(%rbp), %rdx
+	movq	-8(%rbp), %rax
+	movq	%rdx, %rsi
+	movq	%rax, %rdi
+	call	ints
+	leave
+	ret
+	.size	marks, .-marks
+	.type	to_function, @function
+to_function:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	movl	$1, %edi
+	call	mark
+	movl	$1, %esi
+	leaq	top(%rip), %rax
+	movq	%rax, %rdi
+	call	__longjmp_chk@PLT
+	nop
+	popq	%rbp
+	ret
+	.size	to_function, .-to_function
+	.type	to_comparison, @function
+to_comparison:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	subq	$16, %rsp
+	movl	$2, -8(%rbp)
+	movl	$1, -4(%rbp)
+	leaq	-8(%rbp), %rax
+	leaq	marks(%rip), %rdx
+	movq	%rdx, %rcx
+	movl	$4, %edx
+	movl	$2, %esi
+	movq	%rax, %rdi
+	call	qsort@PLT
+	movl	$1, %esi
+	leaq	top(%rip), %rax
+	movq	%rax, %rdi
+	call	__longjmp_chk@PLT
+	nop
+	leave
+	ret
+	.size	to_comparison, .-to_comparison
 	.section	.rodata
-.LC25:
+.LC40:
+	.string	" and a 0"
+.LC41:
+	.string	""
+.LC42:
+	.string	"%s: %s %d, %.*s%s\n"
+	.text
+	.type	child_says, @function
+child_says:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	subq	$1072, %rsp
+	movq	%rdi, -1064(%rbp)
+	movq	%rsi, -1072(%rbp)
+	movq	$0, -8(%rbp)
+	movq	stdout(%rip), %rax
+	movq	%rax, %rdi
+	call	fflush@PLT
+	leaq	-1044(%rbp), %rax
+	movl	$1000, %edx
+	movl	$120, %esi
+	movq	%rax, %rdi
+	call	memset@PLT
+	leaq	-44(%rbp), %rax
+	movq	%rax, %rdi
+	call	pipe@PLT
+	testl	%eax, %eax
+	jne	.L118
+	call	fork@PLT
+	movl	%eax, -12(%rbp)
+	cmpl	$0, -12(%rbp)
+	jne	.L105
+	movl	-40(%rbp), %eax
+	movl	$2, %esi
+	movl	%eax, %edi
+	call	dup2@PLT
+	movq	-1072(%rbp), %rax
+	call	*%rax
+	movl	$0, %edi
+	call	_exit@PLT
+.L105:
+	movl	-40(%rbp), %eax
+	movl	%eax, %edi
+	call	close@PLT
+	jmp	.L106
+.L108:
+	movq	-24(%rbp), %rax
+	addq	%rax, -8(%rbp)
+.L106:
+	cmpq	$999, -8(%rbp)
+	ja	.L107
+	movl	$1000, %eax
+	subq	-8(%rbp), %rax
+	movq	%rax, %rdx
+	leaq	-1044(%rbp), %rcx
+	movq	-8(%rbp), %rax
+	addq	%rax, %rcx
+	movl	-44(%rbp), %eax
+	movq	%rcx, %rsi
+	movl	%eax, %edi
+	call	read@PLT
+	movq	%rax, -24(%rbp)
+	cmpq	$0, -24(%rbp)
+	jg	.L108
+.L107:
+	movl	-44(%rbp), %eax
+	movl	%eax, %edi
+	call	close@PLT
+	leaq	-36(%rbp), %rcx
+	movl	-12(%rbp), %eax
+	movl	$0, %edx
+	movq	%rcx, %rsi
+	movl	%eax, %edi
+	call	waitpid@PLT
+	leaq	-1044(%rbp), %rax
+	movl	$999, %edx
+	movl	$10, %esi
+	movq	%rax, %rdi
+	call	memchr@PLT
+	movq	%rax, -32(%rbp)
+	cmpq	$0, -32(%rbp)
+	je	.L109
+	movq	-32(%rbp), %rax
+	addq	$1, %rax
+	movzbl	(%rax), %eax
+	testb	%al, %al
+	jne	.L109
+	leaq	.LC40(%rip), %rcx
+	jmp	.L110
+.L109:
+	leaq	.LC41(%rip), %rcx
+.L110:
+	cmpq	$0, -32(%rbp)
+	je	.L111
+	leaq	-1044(%rbp), %rax
+	movq	-32(%rbp), %rdx
+	subq	%rax, %rdx
+	movl	%edx, %r8d
+	jmp	.L112
+.L111:
+	movl	$0, %r8d
+.L112:
+	movl	-36(%rbp), %eax
+	andl	$127, %eax
+	addl	$1, %eax
+	sarb	%al
+	testb	%al, %al
+	jle	.L113
+	movl	-36(%rbp), %eax
+	andl	$127, %eax
+	jmp	.L114
+.L113:
+	movl	-36(%rbp), %eax
+	sarl	$8, %eax
+	movzbl	%al, %eax
+.L114:
+	movl	-36(%rbp), %edx
+	andl	$127, %edx
+	addl	$1, %edx
+	sarb	%dl
+	testb	%dl, %dl
+	jle	.L115
+	leaq	.LC37(%rip), %rdx
+	jmp	.L116
+.L115:
+	leaq	.LC38(%rip), %rdx
+.L116:
+	leaq	-1044(%rbp), %rdi
+	movq	-1064(%rbp), %rsi
+	subq	$8, %rsp
+	pushq	%rcx
+	movq	%rdi, %r9
+	movl	%eax, %ecx
+	leaq	.LC42(%rip), %rax
+	movq	%rax, %rdi
+	movl	$0, %eax
+	call	printf@PLT
+	addq	$16, %rsp
+	jmp	.L102
+.L118:
+	nop
+.L102:
+	leave
+	ret
+	.size	child_says, .-child_says
+	.section	.rodata
+.LC43:
+	.string	"checked: %d\n"
+.LC44:
+	.string	"out of the sort: %d\n"
+	.align 8
+.LC45:
+	.string	"to a function that has returned"
+	.align 8
+.LC46:
+	.string	"to a comparison that has returned"
+	.text
+	.type	checks, @function
+checks:
+	pushq	%rbp
+	movq	%rsp, %rbp
+	subq	$96, %rsp
+	leaq	top(%rip), %rax
+	movq	%rax, %rdi
+	call	_setjmp@PLT
+	movl	%eax, -8(%rbp)
+	cmpl	$1, -8(%rbp)
+	jg	.L121
+	movl	-8(%rbp), %eax
+	addl	$1, %eax
+	movl	%eax, %esi
+	leaq	top(%rip), %rax
+	movq	%rax, %rdi
+	call	__longjmp_chk@PLT
+.L121:
+	movl	-8(%rbp), %eax
+	movl	%eax, %esi
+	leaq	.LC43(%rip), %rax
+	movq	%rax, %rdi
+	movl	$0, %eax
+	call	printf@PLT
+	movl	$0, -4(%rbp)
+	jmp	.L122
+.L123:
+	movl	-4(%rbp), %eax
+	negl	%eax
+	movl	%eax, %edx
+	movl	-4(%rbp), %eax
+	cltq
+	movl	%edx, -88(%rbp,%rax,4)
+	addl	$1, -4(%rbp)
+.L122:
+	cmpl	$19, -4(%rbp)
+	jle	.L123
+	movl	$0, comparisons(%rip)
+	leaq	sort_env(%rip), %rax
+	movq	%rax, %rdi
+	call	_setjmp@PLT
+	movl	%eax, -8(%rbp)
+	cmpl	$0, -8(%rbp)
+	jne	.L124
+	leaq	-88(%rbp), %rax
+	leaq	checked_bail(%rip), %rdx
+	movq	%rdx, %rcx
+	movl	$4, %edx
+	movl	$20, %esi
+	movq	%rax, %rdi
+	call	qsort@PLT
+	leaq	.LC5(%rip), %rax
+	movq	%rax, %rdi
+	call	puts@PLT
+	jmp	.L125
+.L124:
+	movl	-8(%rbp), %eax
+	movl	%eax, %esi
+	leaq	.LC44(%rip), %rax
+	movq	%rax, %rdi
+	movl	$0, %eax
+	call	printf@PLT
+.L125:
+	leaq	to_function(%rip), %rax
+	movq	%rax, %rsi
+	leaq	.LC45(%rip), %rax
+	movq	%rax, %rdi
+	call	child_says
+	leaq	to_comparison(%rip), %rax
+	movq	%rax, %rsi
+	leaq	.LC46(%rip), %rax
+	movq	%rax, %rdi
+	call	child_says
+	nop
+	leave
+	ret
+	.size	checks, .-checks
+	.section	.rodata
+.LC47:
 	.string	"trap"
-.LC26:
+.LC48:
 	.string	"store"
-.LC27:
+.LC49:
 	.string	"load"
-.LC28:
+.LC50:
 	.string	"proved"
-.LC29:
+.LC51:
 	.string	"abort"
+.LC52:
+	.string	"default"
 	.text
 	.globl	main
 	.type	main, @function
 main:
 	pushq	%rbp
 	movq	%rsp, %rbp
+	movl	$1, %edi
+	call	kept
+	movl	$0, %edi
+	call	kept
 	movl	$12, %edi
 	call	across
 	movl	$3, %edi
 	call	across
 	call	names
 	call	sort_escape
+	call	sort_hops
 	call	signals
+	movl	$1, %edi
+	call	masks
+	movl	$0, %edi
+	call	masks
+	call	dispositions
 	leaq	trap(%rip), %rax
 	movq	%rax, %rsi
-	leaq	.LC25(%rip), %rax
+	leaq	.LC47(%rip), %rax
 	movq	%rax, %rdi
 	call	child
 	leaq	store_null(%rip), %rax
 	movq	%rax, %rsi
-	leaq	.LC26(%rip), %rax
+	leaq	.LC48(%rip), %rax
 	movq	%rax, %rdi
 	call	child
 	leaq	load_null(%rip), %rax
 	movq	%rax, %rsi
-	leaq	.LC27(%rip), %rax
+	leaq	.LC49(%rip), %rax
 	movq	%rax, %rdi
 	call	child
 	leaq	proved_null(%rip), %rax
 	movq	%rax, %rsi
-	leaq	.LC28(%rip), %rax
+	leaq	.LC50(%rip), %rax
 	movq	%rax, %rdi
 	call	child
 	leaq	aborted(%rip), %rax
 	movq	%rax, %rsi
-	leaq	.LC29(%rip), %rax
+	leaq	.LC51(%rip), %rax
 	movq	%rax, %rdi
 	call	child
 	leaq	fine(%rip), %rax
 	movq	%rax, %rsi
-	leaq	.LC23(%rip), %rax
+	leaq	.LC38(%rip), %rax
 	movq	%rax, %rdi
 	call	child
+	leaq	default_again(%rip), %rax
+	movq	%rax, %rsi
+	leaq	.LC52(%rip), %rax
+	movq	%rax, %rdi
+	call	child
+	call	checks
 	movl	$0, %eax
 	popq	%rbp
 	ret
 	.size	main, .-main
+	.section	.rodata
+	.align 32
+	.type	numbers.0, @object
+	.size	numbers.0, 44
+numbers.0:
+	.long	0
+	.long	-1
+	.long	65
+	.long	1073741824
+	.long	-2147483648
+	.long	9
+	.long	19
+	.long	32
+	.long	33
+	.long	64
+	.long	1
 	.ident	"GCC: (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0"
 	.section	.note.GNU-stack,"",@progbits
