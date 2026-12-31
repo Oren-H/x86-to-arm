@@ -16,8 +16,9 @@ What is not here, and why:
   "true"; `fmin`, `fmax`, `fma`: another NaN or another zero;
 - `long double`: 80 bits on x86-64 and 128 on AArch64;
 - `stat`, `fcntl`, `ioctl`, `wchar_t`: other structures or other numbers on AArch64;
-- `atexit`, `pthread_create` and others that take a function: the library would call translated code as if it were
-  AArch64 code. `qsort`, `bsearch`, `signal` and `sigaction` have a way back, in `runtime/x86_library.c`;
+- `pthread_create` and others that take a function: the library would call translated code as if it were
+  AArch64 code. `qsort`, `bsearch`, `signal` and `sigaction` have a way back, in `runtime/x86_library.c`, and so have
+  `atexit`, `on_exit`, `at_quick_exit` and `__cxa_atexit`;
 - `sigaltstack`: the handlers of signals get a stack of their own there, so it would have no effect.
 
 `setjmp` and `longjmp` are not functions of the library here at all: `runtime/x86_setjmp.s` has them for the registers
@@ -31,7 +32,7 @@ bits. -/
 def direct : List String := ("
   abort abs access aligned_alloc asctime asctime_r atoi atol atoll bcmp bcopy bzero calloc chdir chmod clearerr
   clearerr_unlocked clock clock_getres clock_gettime close creat creat64 ctime ctime_r div dup dup2 execv execve
-  execvp exit explicit_bzero fclose fdopen feof feof_unlocked ferror ferror_unlocked fflush fflush_unlocked ffs
+  execvp explicit_bzero fclose fdopen feof feof_unlocked ferror ferror_unlocked fflush fflush_unlocked ffs
   ffsl ffsll fgetc fgetc_unlocked fgets fileno fmemopen fopen fork fputc fputc_unlocked fputs fputs_unlocked fread
   fread_unlocked free freopen fseek fseeko fsync ftell ftello ftruncate fwrite fwrite_unlocked getc getc_unlocked
   getchar getchar_unlocked getcwd getdelim getegid getentropy getenv geteuid getgid getline getopt getpagesize
@@ -39,7 +40,7 @@ def direct : List String := ("
   isgraph islower isprint ispunct isspace isupper isxdigit kill labs ldiv link llabs lldiv localtime localtime_r
   lseek malloc memccpy memchr memcmp memcpy memmem memmove mempcpy memrchr memset mkdir mkdtemp mkstemp mktime
   nanosleep open_memstream pclose perror pipe popen posix_memalign pread putc putc_unlocked putchar
-  putchar_unlocked putenv puts pwrite quick_exit rand rand_r random rawmemchr read readlink realloc reallocarray
+  putchar_unlocked putenv puts pwrite rand rand_r random rawmemchr read readlink realloc reallocarray
   realpath remove rename rewind rindex rmdir secure_getenv setbuf setenv setlinebuf setlocale setvbuf sleep srand
   srandom stpcpy stpncpy strcasecmp strcasestr strcat strchr strchrnul strcmp strcoll strcpy strcspn strdup
   strerror strerror_r strftime strlcat strlcpy strlen strncasecmp strncat strncmp strncpy strndup strnlen strpbrk
@@ -76,7 +77,9 @@ def withList (n : String) : String :=
 /-- Functions with a version of their own in `runtime/x86_library.c`. -/
 def special : List (String × String) :=
   [("qsort", "x86_qsort"), ("bsearch", "x86_bsearch"), ("open", "x86_open"), ("open64", "x86_open"),
-   ("__open_2", "x86_open"), ("__open64_2", "x86_open"), ("signal", "x86_signal"), ("sigaction", "x86_sigaction")]
+   ("__open_2", "x86_open"), ("__open64_2", "x86_open"), ("signal", "x86_signal"), ("sigaction", "x86_sigaction"),
+   ("exit", "x86_exit"), ("quick_exit", "x86_quick_exit"), ("atexit", "x86_atexit"), ("on_exit", "x86_on_exit"),
+   ("at_quick_exit", "x86_at_quick_exit"), ("__cxa_atexit", "x86_cxa_atexit")]
 
 /-- `setjmp` and `longjmp`, with the whole adapter: `runtime/x86_setjmp.s` has them for the registers of translated code.
 The function `setjmp` saves the signal mask, as in glibc, where the macro `setjmp` is `_setjmp`, which does not. -/

@@ -5,7 +5,9 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <sys/mman.h>
 #include <unistd.h>
 
 uint64_t x86_call(void *f, void *stack_top, const uint64_t args[6]);
@@ -106,4 +108,92 @@ void *x86_signal(int sig, void *handler) {
   sigaddset(&sa.sa_mask, sig);
   if (x86_sigaction(sig, &sa, &old) < 0) return SIG_ERR;
   return (void *)old.sa_handler;
+}
+
+/* Functions that run at the end of the program. Each registration is one of ours with the AArch64 library, so the order is
+   the library's own, also where kinds are mixed and where a handler registers another or calls exit.
+
+   Their stack is, as on x86-64, the program's own below the place that called exit, or all of it once `main` has returned.
+   Where exit is called on another stack, by the handler of a signal, which has a small one, or where the program has a
+   `main` of AArch64 code, each gets a new one of 8 MB with a page below it that nobody may touch.
+
+   Nothing here is freed, as exit may have interrupted malloc. */
+struct at_exit { void *f; uint64_t arg; int status_first; struct at_exit *next; };
+
+char *x86_stack_low, *x86_stack_high;   /* the stack of the program, if x86_start.c made it */
+char *x86_exit_stack;                   /* where the handlers have theirs; null for a new one */
+
+static void leave_from(uint64_t stack) {
+  uint64_t top = (stack - 8) & -16ul;
+  x86_exit_stack = top > (uint64_t)x86_stack_low && top <= (uint64_t)x86_stack_high ? (char *)top : 0;
+}
+
+void x86_exit(int status, uint64_t rsi, uint64_t rdx, uint64_t rcx, uint64_t r8, uint64_t r9, uint64_t stack) {
+  leave_from(stack);
+  exit(status);
+}
+
+void x86_quick_exit(int status, uint64_t rsi, uint64_t rdx, uint64_t rcx, uint64_t r8, uint64_t r9, uint64_t stack) {
+  leave_from(stack);
+  quick_exit(status);
+}
+
+/* For exit the x86-64 library passes the status to all of them, as the second argument if not the first. */
+static void run(struct at_exit *h, int status) {
+  size_t size = 8 << 20, guard = sysconf(_SC_PAGESIZE);
+  char *top = x86_exit_stack, *room = 0;
+  if (!top) {
+    room = mmap(0, guard + size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    if (room == MAP_FAILED || mprotect(room, guard, PROT_NONE)) { perror("x86_library: no stack for an exit handler"); abort(); }
+    top = room + guard + size;
+  }
+  uint64_t s = (uint32_t)status;
+  x86_call(h->f, top, h->status_first ? (uint64_t[6]){s, h->arg} : (uint64_t[6]){h->arg, s});
+  if (room) munmap(room, guard + size);
+}
+
+/* the library's own under other names, as the compiler takes it from stdlib.h that their argument is never null; a null
+   pointer ends the program there, with a message */
+int library_on_exit(void (*)(int, void *), void *) __asm__("on_exit");
+int library_cxa_atexit(void (*)(void *), void *, void *) __asm__("__cxa_atexit");
+int library_at_quick_exit(void (*)(void)) __asm__("at_quick_exit");
+
+static void at_exit_relay(int status, void *h) { run(h, status); }
+
+static struct at_exit *new_at_exit(void *f, uint64_t arg, int status_first) {
+  struct at_exit *h = malloc(sizeof *h);
+  if (h) *h = (struct at_exit){f, arg, status_first, 0};
+  return h;
+}
+
+int x86_on_exit(void *f, uint64_t arg) {
+  struct at_exit *h = new_at_exit(f, arg, 1);
+  return h ? library_on_exit(f ? at_exit_relay : 0, h) : -1;
+}
+
+/* The third argument, the shared object of the handler, matters only when one is unloaded, and translated code is in none. */
+int x86_cxa_atexit(void *f, uint64_t arg) {
+  if (!f) return library_cxa_atexit(0, 0, 0);
+  struct at_exit *h = new_at_exit(f, arg, 0);
+  return h ? library_on_exit(at_exit_relay, h) : -1;
+}
+
+int x86_atexit(void *f) { return x86_cxa_atexit(f, 0); }
+
+/* at_quick_exit has no argument for us. The library calls the last one registered that has not run, so a stack of our own
+   knows which it is. The status is not passed on: C gives such a handler no argument. */
+static struct at_exit *quick;
+
+static void quick_relay(void) {
+  struct at_exit *h = quick;
+  quick = h->next;
+  run(h, 0);
+}
+
+int x86_at_quick_exit(void *f) {
+  struct at_exit *h = new_at_exit(f, 0, 0);
+  if (!h || library_at_quick_exit(f ? quick_relay : 0)) return -1;
+  h->next = quick;
+  quick = h;
+  return 0;
 }

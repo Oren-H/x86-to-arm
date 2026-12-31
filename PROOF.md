@@ -179,7 +179,11 @@ The theorem is about `q`, a list of directives. These steps are outside it:
    `fmod` go through `x86_math_d`, which gives a new NaN the sign that it has on x86-64. `runtime/x86_library.c` has `qsort` and `bsearch`, whose comparison is
    translated code, `open`, four of whose flags have other numbers, and `signal` and `sigaction`: the library gets a handler
    of its own, which calls the translated one on a stack of its own, as the program's stack at `x4` may be in use by the
-   library at that moment, where x86-64 runs the handler on the stack of the program. `setjmp` and `longjmp` are not the
+   library at that moment, where x86-64 runs the handler on the stack of the program. The handlers of `atexit`, `on_exit`,
+   `at_quick_exit` and `__cxa_atexit` are registered one by one with the library, which keeps their order. They run on
+   the program's stack below the call of `exit`, as on x86-64, or on a new one of 8 MB if `exit` is called on another
+   stack, such as that of a handler of a signal. The theorem does not speak of them: they run after `main` has returned or
+   in a call of `exit`, which does not return. `setjmp` and `longjmp` are not the
    library's at all here, as its own would save the registers of AArch64 code: `runtime/x86_setjmp.s` saves those of
    translated code, its return address and the stack pointer `sp` of the AArch64 code around it, so that a `longjmp` out
    of a comparison of `qsort` or out of a handler leaves the frames of the library as well. In `Lib`, `longjmp` is a function
@@ -199,8 +203,8 @@ The theorem is about `q`, a list of directives. These steps are outside it:
 ## What is tested
 
 `tests/run.py` runs about 1100 functions on both machines (AArch64 under qemu) and compares 1.1 million answers, and the
-output of six programs that use the C library, one of them with `setjmp` and `longjmp` out of a comparison of `qsort` and
-out of a handler of a signal, with signals, and with faults in a child process, and one that calls every function of `libm/`,
+output of seven programs that use the C library, one of them with `setjmp` and `longjmp` out of a comparison of `qsort` and
+out of a handler of a signal, with signals, and with faults in a child process, one with handlers of `atexit` and its kin at every way to end, and one that calls every function of `libm/`,
 musl's `sin`, `exp`, `pow`, `erf`, `tgamma`, the Bessel functions and their kin translated along with it, on 13000 numbers at the edges and at random: the results
 have to be the same in every bit on the two machines, and within 4 units of the last place of glibc's, or, for the Bessel functions, close to an integral for J and to the Wronskian for Y. Changed instructions put into the translation by hand were noticed nearly
 always; those that were not and that somebody looked at made no difference to a result. The same with each single

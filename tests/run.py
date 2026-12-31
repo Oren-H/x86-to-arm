@@ -36,7 +36,7 @@ compiled["vectors_c"] = ["-O3", "-DNAME(f)=f", "vectors_c.c"]
 programs = {"words": (["12"], (here / "programs/words.c").read_text()), "calls": (["one", "two"], ""),
             "format": ([], "1 2 3,4;5x 77 end word"),
             "numbers": ([], "3.5 -1.25 1e3 2.5 0.1 7 -0 1e-3 0x1p4 12.75 stop 6.5"),
-            "jumps": ([], ""), "mathlib": ([], "")}   # their arguments and their input
+            "jumps": ([], ""), "exits": ([], ""), "mathlib": ([], "")}   # their arguments and their input
 with_libm = {"mathlib"}   # linked with libm/*.s on both machines
 levels = "O0", "O2"
 for name in programs:
