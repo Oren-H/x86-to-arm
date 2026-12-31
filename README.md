@@ -18,6 +18,7 @@ have to prove the program again, and you do not have to trust the translator.
 | Its proof, `translate_sound` and `translateProgram_returns` | **proved** for every program that it accepts, checked by Lean, with the usual three axioms and no `sorry` |
 | Programs that call the C library, `translateProgram_returns_lib` | **proved under an assumption**: that the ARM library behind its adapters does what the x86-64 library does |
 | `float` and `double`, and vectors of integers: the SSE2 instructions that gcc uses for them | **proved** as the rest, but on a semantics of these instructions that is **our own**: Kraken has none. It is compared with an x86-64 processor and with qemu for AArch64 (`tests/float_model.py`), not with ARM hardware |
+| `lock` instructions, for programs with one thread | **proved**, on a semantics of our own as above: what they compute. That no handler of a signal sees the middle of one is **not in the theorem**: it rests on the architecture, as each becomes one atomic instruction, which needs ARMv8.1. Threads are refused: [`ATOMICS.md`](ATOMICS.md) says why |
 | The adapters to 382 functions of the C library, `runtime/` and `X86Arm/CLibrary.lean` | written by hand and tested, **not proved** |
 | `sin`, `exp`, `pow`, `erf`, `tgamma`, the Bessel functions and their kin, `libm/` | musl's C for them, compiled to x86-64 assembly and **translated along with the program**, so that both machines run the same instructions and the theorem covers them like the rest of the program. That they are accurate is musl's word and a test against glibc, **not proved** |
 | The command line, `x86arm` | works on GNU assembly with AT&T operands, also on what gcc writes with the options below. Reading and printing assembly text is tested, **not proved** |
@@ -44,13 +45,15 @@ The exact statement has one twist, two placements of the x86-64 program in memor
 - for the instructions on vector registers: `X86Arm/Float.lean`, `X86Arm/Elems.lean` and `X86Arm/Machine.lean`, our semantics
   of them on both machines. They take the processor as it is when a program starts: rounding to nearest, denormal numbers kept. The flags
   that record an inexact result or a division by zero (`fetestexcept`) are not in it;
-- `Main.lean` and `X86Arm/FloatText.lean`, which read and print assembly text, and the assembler and linker after it;
+- for `lock` instructions: `X86Arm/Atomic.lean`, our semantics of them on both machines, and that the ones of ARMv8.1 are atomic;
+- `Main.lean`, `X86Arm/FloatText.lean` and `X86Arm/AtomicText.lean`, which read and print assembly text, and the assembler and linker after it;
 - `runtime/x86_call.s`, if you call the translated functions through it;
 - for a program that calls the C library: that library, on both machines, `X86Arm/CLibrary.lean` and the rest of
   `runtime/`. The theorem for such programs, `translateProgram_returns_lib` in
   [`X86Arm/Library.lean`](X86Arm/Library.lean), takes as an assumption that each function does the same on both machines.
 
-The proof covers one thread, and memory that nobody else writes.
+The proof covers one thread, and memory that nobody else writes. So do not call translated functions from AArch64 code that
+shares their memory with another thread or process: plain loads and stores do not keep x86-64's order (`ATOMICS.md`).
 
 ## Getting started
 
@@ -160,6 +163,9 @@ ARM code cannot call it directly. `x86_call` does the change, with a stack of it
   `pcmpgt`; `psll`, `psrl`, `psra` by a number or a register, `pslldq`, `psrldq`; `punpck` of 8 and 16 bits, `packsswb`,
   `packssdw`, `packuswb`; `pshuflw`, `pshufhw`, `pinsrw`, `pextrw`, `pmovmskb`; and the conversions of vectors `cvtdq2ps`,
   `cvtdq2pd`, `cvtps2dq`, `cvtpd2dq`, `cvttps2dq`, `cvttpd2dq`, `cvtps2pd`, `cvtpd2ps`
+- atomic instructions on aligned memory, for one thread: `lock` with `add`, `sub`, `and`, `or`, `xor`, `inc`, `dec`, `not`, `xadd`, `cmpxchg`, and
+  with `bts`, `btr`, `btc` and a constant number of the bit; `xchg` with memory; `mfence`. That covers what gcc 13 writes for
+  C11 atomics of up to 8 bytes. The translation then needs a processor with ARMv8.1
 - calls of the C library: the functions listed in [`X86Arm/CLibrary.lean`](X86Arm/CLibrary.lean), among them those for
   strings, memory, files, `printf` and `scanf` with all their relatives, `qsort` and `bsearch`, `strtod`, `sqrt`, `floor`,
   `fmod` and others of `libm` whose results are exact, `signal` and `sigaction`, whose handlers are translated code;
@@ -174,8 +180,8 @@ Many of these only in some widths, or only where certain flags are not used afte
 [`X86Arm/Translate.lean`](X86Arm/Translate.lean) are the exact list.
 
 Not translated: vector instructions newer than SSE2 (SSE3 to SSE4, AVX), those of MMX, the x87 unit (`long double`, and
-`fmod` without `-fno-builtin-fmod`), changes of the rounding mode, the address of a label without `%rip` (`movq t(,%rax,8), %rax`), the parity flag of an integer, rotations through the carry (`rcl`, `rcr`), atomic instructions,
-system calls. Gaps that code from gcc runs into: the parity flag (`__builtin_parity`); `lock` (atomic variables); and debug information (`-g`). Of the C library: `fma`, `fmin`, `fmax`,
+`fmod` without `-fno-builtin-fmod`), changes of the rounding mode, the address of a label without `%rip` (`movq t(,%rax,8), %rax`), the parity flag of an integer, rotations through the carry (`rcl`, `rcr`), `lock` with `neg`, `adc`, `sbb`, `cmpxchg16b` or a bit whose number is in a register, `xadd` and `cmpxchg` without `lock`,
+system calls. Gaps that code from gcc runs into: the parity flag (`__builtin_parity`); and debug information (`-g`). Of the C library: `fma`, `fmin`, `fmax`,
 `lrint`, `ilogb` and `long double`, whose NaNs, zeros or sizes differ on ARM, `stat`, `fcntl`, `ioctl`, wide characters, whose data or numbers differ on ARM, and
 what takes a function other than `qsort`, `bsearch`, `signal` and `sigaction` (`atexit`, threads). A program that contains something
 that is not translated is refused as a whole, with the file and the line.
@@ -191,9 +197,9 @@ tools: where files share a name, such as gcc's `.L4`, `x86arm` gives each of the
 python3 tests/run.py      # a minute
 ```
 
-calls about 1100 functions, compiled and hand-written, on x86-64 and translated under qemu, and compares their 1.1 million
-answers. It does the same with the output of six whole programs that use the C library, among them one with `setjmp`,
-signals and faults, and one that calls every function of `libm/` on 13000 numbers, whose results also have to be within 4
+calls about 1100 functions, compiled and hand-written, on x86-64 and translated under qemu, and compares their 1.2 million
+answers. It does the same with the output of seven whole programs that use the C library, among them one with `setjmp`,
+signals and faults, one where a handler of a signal changes the atomic variables that the program is changing, and one that calls every function of `libm/` on 13000 numbers, whose results also have to be within 4
 units of the last place of glibc's (Python's `math`), or of an integral and the Wronskian for the Bessel functions, which
 Python does not have, and links a call of every function in the list. It also checks that the programs in `tests/refused/` are refused. The x86-64 machine needs BMI1 and BMI2, for `tzcnt` and `rorx`.
 
@@ -203,7 +209,7 @@ python3 tests/float_model.py      # 20 seconds
 
 compares our semantics of the instructions on vector registers, on which their proof stands, with an x86-64 processor and
 with qemu for AArch64: 343 instructions of x86-64 and 408 of AArch64 with 400 inputs each, most of them at the edges, such as
-NaNs, the smallest numbers and halfway cases. On an ARM machine, `RUN_ARM=` runs the AArch64 part on the processor itself.
+NaNs, the smallest numbers and halfway cases. The same for 160 and 93 atomic instructions, with their memory and flags. On an ARM machine, `RUN_ARM=` runs the AArch64 part on the processor itself.
 
 ```bash
 python3 tests/run_zlib.py      # two minutes
@@ -230,14 +236,16 @@ the archives instead of the downloads, and `--levels O2,O0` more settings of gcc
 |---|---|
 | `X86Arm/Translate.lean` | the translator |
 | `X86Arm/Program.lean`, `X86Arm/WholeProgram.lean` | the main theorems; the other files in `X86Arm/` lead up to them |
+| `X86Arm/Atomic.lean` | our semantics of atomic instructions; `AtomicSound` and `AtomicOps` are the proof about them |
 | `X86Arm/Float.lean`, `X86Arm/Elems.lean`, `X86Arm/Machine.lean` | our semantics of the instructions for floating point and on vectors of integers; the other files `Float...`, `ElemSound`, `IntOps`, `Vec` and `Quiet` are the proof about them |
-| `Main.lean`, `X86Arm/FloatText.lean`, `x86arm` | the command line |
+| `Main.lean`, `X86Arm/FloatText.lean`, `X86Arm/AtomicText.lean`, `x86arm` | the command line |
 | `X86Arm/Library.lean` | the theorem about programs that call a library |
 | `X86Arm/CLibrary.lean`, `runtime/x86_library.s`, `runtime/x86_library.c` | the functions of the C library, and the way to them |
 | `runtime/x86_setjmp.s` | `setjmp` and `longjmp` for translated code |
 | `libm/` | musl's `sin`, `exp`, `pow` and their kin, compiled to x86-64 assembly, to translate along with a program; `libm/src` is the C, `libm/build.py` compiles it |
 | `runtime/x86_call.s`, `runtime/x86_start.c` | call a translated function from ARM code, and start a translated `main` |
 | [`PROOF.md`](PROOF.md) | how the translation and the proof work |
+| [`ATOMICS.md`](ATOMICS.md) | atomic instructions, and why programs with threads are refused |
 
 ## Where this could go
 

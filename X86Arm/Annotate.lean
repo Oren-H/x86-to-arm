@@ -41,6 +41,9 @@ def liveIn (L : LabelLive) (live : Live) : XDir → Live
   -- a comparison writes all flags, and no other instruction for floating point writes one
   | .instr (.fp (.comi ..)) => .none
   | .instr (.fp _) => live
+  | .instr (.atomic (.locked op)) => keeps live op
+  | .instr (.atomic .mfence) => live
+  | .instr (.atomic _) => .none
   | .label _ => live
   | _ => .none
 

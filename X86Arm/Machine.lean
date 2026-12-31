@@ -1,6 +1,5 @@
 import X86Arm.Elems
-import X86Arm.Micro
-import Kraken.X64.Semantics
+import X86Arm.Atomic
 
 /-!
 # The two machines with vector registers
@@ -210,6 +209,7 @@ def XFp.interp [Labels] (i : XFp) (s : XData) (p : Std.Rco Int64) (next : XData 
 inductive XInstr
   | base (i : Kraken.X64.Instr)
   | fp (i : XFp)
+  | atomic (i : XAtomic)
   deriving DecidableEq
 
 abbrev XDir := Kraken.Directive XInstr Kraken.X64.ConstExpr
@@ -220,6 +220,7 @@ def XInstr.interp [Labels] (i : XInstr) (s : XData) (p : Std.Rco Int64) : XEffec
   match i with
   | .base i => i.interp s p (fun s => .done ⟨s, p.upper⟩) (fun a s => .done ⟨s, a⟩)
   | .fp i => .require_exec_access p fun _ => i.interp s p fun s => .done ⟨s, p.upper⟩
+  | .atomic i => .require_exec_access p fun _ => i.interp s p fun s => .done ⟨s, p.upper⟩
 
 /-! ## AArch64 -/
 
@@ -358,16 +359,19 @@ def V.interp (i : V) (t : VData) (next : VData → Effects VData) : Effects VDat
 inductive AIns
   | base (i : AInstr)
   | vec (i : V)
+  | atomic (i : Amo)
 
 /-- An instruction that the translator emits. -/
 inductive I
   | m (i : M)
   | v (i : V)
+  | a (i : Amo)
   deriving DecidableEq, Repr
 
 def I.ins : I → AIns
   | .m i => .base i.arm
   | .v i => .vec i
+  | .a i => .atomic i
 
 abbrev ADir := Kraken.Directive AIns Kraken.AArch64.ConstExpr
 abbrev AProg := Kraken.Program AIns Kraken.AArch64.ConstExpr
@@ -392,6 +396,7 @@ def AIns.interp [Labels] (i : AIns) (t : VData) (p : Std.Rco Int64) : Effects VD
   match i with
   | .base i => lift t.vec (i.interp t.cpu p (fun s => .done ⟨s, p.upper⟩) (fun a s => .done ⟨s, a⟩))
   | .vec i => .require_exec_access p fun _ => i.interp t fun t => .done ⟨t, p.upper⟩
+  | .atomic i => .require_exec_access p fun _ => lift t.vec (i.interp t.cpu fun s => .done ⟨s, p.upper⟩)
 
 /-! ## Programs
 

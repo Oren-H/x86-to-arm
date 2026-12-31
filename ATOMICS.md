@@ -1,13 +1,13 @@
 # Atomic instructions and threads
 
-A note on what the translator would need for them. The status is at the end.
+A note on what the translator needs for them. `lock` instructions are translated, for one thread; the rest of this is a plan. The steps are at the end.
 
 ## In short
 
 - **A program with threads must stay refused.** x86-64 keeps the order of memory accesses nearly as written, AArch64 does
   not, and nothing in the assembly tells an `atomic_load` from any other `mov`. So with threads the translation of the plain
   `mov` would be wrong, not only that of the `lock` instructions.
-- **With one thread, `lock` instructions can be translated and proved**: there they mean what they mean without `lock`. What the theorem does
+- **With one thread, `lock` instructions are translated and proved** (`trAtomic`): there they mean what they mean without `lock`. What the theorem does
   not say, that no handler of a signal sees the middle of one, comes from using one instruction of AArch64 for the access.
 - **What a program accepted today can observe:**
   - *A `main` with its own process: not the order of memory.* It has no way to share memory. See "Ways to share memory".
@@ -107,7 +107,8 @@ From the list in `X86Arm/CLibrary.lean`:
 
 1. **A semantics of one thread that shows its accesses** to shared memory, and takes any value for a load. Kraken's effects `nonmem_load`,
    `nonmem_store` and `nonmem_rmw` are this already, and its README wants models of weak memory to be made of them. But its x86-64 has no `lock`,
-   `xadd` or `cmpxchg`, and its `add` to memory is a load and a store. Its AArch64 has `dmb`, but no `ldar`, `stlr`, `ldapr` or exclusive or atomic access.
+   `xadd` or `cmpxchg`, and its `add` to memory is a load and a store. `X86Arm/Atomic.lean` has these for one thread, and its `lock add` is Kraken's
+   `add`: that would have to become one `nonmem_rmw`. Its AArch64 has `dmb`, but no `ldar`, `stlr`, `ldapr` or exclusive or atomic access.
 2. **Two models of memory**: which executions, with their accesses and the order in which they are seen, are possible on each machine. x86-TSO is
    a few lines. The one of AArch64 is longer, above all with accesses of different sizes that overlap, for which there is less agreement. Both would be
    ours, and trusted.
@@ -124,8 +125,8 @@ This is another project than the one here, not an extension of it.
 
 ## Recommended order
 
-1. `lock` instructions for one thread, with `ldaddal` and its kin, and a proof of their sequential meaning. Threads stay refused.
-2. Say in the documents that functions called with `x86_call` must not share memory with another thread or process.
+1. **Done**: `lock` instructions for one thread, with `ldaddal` and its kin, and a proof of their sequential meaning. Threads stay refused.
+2. **Done**: `README.md` says that functions called with `x86_call` must not share memory with another thread or process.
 3. Decide about an `addl $1, n(%rip)` that a handler interrupts. Such an address may be unaligned, so `ldaddal` is no answer for all of
    them. A way is a handler in `runtime/` that sees by the address where it came in, and lets the block start again.
 4. If threads are wanted: first the mapping A, or C with A for vectors and unaligned addresses, behind an option and without a theorem, on a real ARM

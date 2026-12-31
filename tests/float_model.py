@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""tests/float_model.py [N]: compare the semantics of X86Arm/Float.lean and X86Arm/Machine.lean, which is ours and which the
-theorems trust, with processors: every instruction between registers, x86-64 and AArch64, on N inputs (default 400), most of
+"""tests/float_model.py [N]: compare the semantics of X86Arm/Float.lean, X86Arm/Machine.lean and X86Arm/Atomic.lean, which is
+ours and which the theorems trust, with processors: every instruction between registers and every atomic one, x86-64 and AArch64, on N inputs (default 400), most of
 them made of numbers at the edges. tests/FloatModel.lean computes what the semantics says. A test, not a proof; and
 the AArch64 processor is qemu unless RUN_ARM (an empty one on an AArch64 machine) says otherwise.
 
@@ -40,9 +40,23 @@ x86 += [f"{o} ${k}, %xmm0" for o in ("pslldq", "psrldq") for k in (0, 1, 7, 8, 1
 x86 += [f"{o} ${k}, %xmm1, %xmm0" for o in ("pshuflw", "pshufhw") for k in (0, 0x1b, 0x4e, 0x55, 0xe4, 0xe5, 0xb1, 0xff)]
 x86 += [f"pinsrw ${k}, %eax, %xmm0" for k in range(8)] + [f"pextrw ${k}, %xmm1, %eax" for k in range(8)] + ["pmovmskb %xmm1, %eax"]
 
+# the atomic instructions, with the flags that are not open after them, as the bits of `pushfq`
+every, logic = 0x8d5, 0x8c5
+atomic = {}
+for q, rax, rcx in ("b", "al", "cl"), ("w", "ax", "cx"), ("l", "eax", "ecx"), ("q", "rax", "rcx"):
+    for o in "add sub and or xor".split():
+        for x in f"%{rcx}", "$1", "$-1", "$0":
+            atomic[f"lock {o}{q} {x}, (%rdi)"] = every if o in ("add", "sub") else logic
+    atomic |= {f"lock {o}{q} (%rdi)": every for o in ("inc", "dec", "not")}
+    atomic |= {f"{o}{q} %{r}, (%rdi)": every for o in ("xchg", "lock xadd", "lock cmpxchg") for r in (rcx, rax)}
+    if q != "b":
+        atomic |= {f"lock {o}{q} ${k}, (%rdi)": 0x41 for o in ("bts", "btr", "btc") for k in (0, 7, 15, 31, 32, 63) if k < {"w": 16, "l": 32, "q": 64}[q]}
+atomic |= {"lock xaddb %ah, (%rdi)": every, "xchgb %ch, (%rdi)": every, "lock cmpxchgb %ch, (%rdi)": every, "lock addb %ch, (%rdi)": every,
+           "mfence": every}
+
 
 def lean(*args, text=""):
-    return subprocess.run([here.parent / ".lake/build/bin/float_model", *args], input=text, capture_output=True, text=True,
+    return subprocess.run(["lake", "-d", here.parent, "env", here.parent / ".lake/build/bin/float_model", *args], input=text, capture_output=True, text=True,
                           check=True).stdout.splitlines()
 
 
@@ -108,7 +122,22 @@ int main(void) { int i; while (scanf("%%d|", &i) == 1) { %s } }
 
 
 def program(kind, instructions):
-    if kind == "x86":
+    if kind == "x86-atomic":
+        one = lambda k, i: (f'static uint64_t f{k}(uint64_t *g) {{ uint64_t f = g[3]; __asm__("movq 8(%1), %%rax; movq 16(%1), %%rcx; '
+                            f'pushq %0; popfq; {i.replace("%", "%%")}; pushfq; popq %0; movq %%rax, 8(%1); movq %%rcx, 16(%1)" : "+r"(f) : "D"(g) : '
+                            f'"rax", "rcx", "cc", "memory"); return f; }}')
+        body = ("_Alignas(16) uint64_t g[4]; for (int k = 0; k < 4; k++) g[k] = get(); uint64_t f = fs[i](g); "
+                "for (int k = 0; k < 3; k++) put(g[k]); put(f & 0x8d5); puts(\"\");")
+        types = "uint64_t *"
+    elif kind == "arm-atomic":
+        # the address in x2 is printed as that of the model
+        one = lambda k, i: (f'static uint64_t f{k}(uint64_t *g) {{ uint64_t f = g[3] << 28; __asm__(".arch_extension lse; ldp x0, x1, [%1, #8]; '
+                            f'mov x2, %1; msr nzcv, %0; {i}; stp x0, x1, [%1, #8]; str x2, [%1, #24]; mrs %0, nzcv" : "+r"(f) : "r"(g) : '
+                            f'"x0", "x1", "x2", "cc", "memory"); return f >> 28; }}')
+        body = ("_Alignas(16) uint64_t g[4]; for (int k = 0; k < 4; k++) g[k] = get(); uint64_t f = fs[i](g); "
+                "if (g[3] == (uint64_t)g) g[3] = 0x1000; for (int k = 0; k < 4; k++) put(g[k]); put(f); puts(\"\");")
+        types = "uint64_t *"
+    elif kind == "x86":
         one = lambda k, i: (f'static uint64_t f{k}(v *x, uint64_t *g) {{ uint64_t f; __asm__("movdqu (%1), %%xmm0; movdqu 16(%1), %%xmm1; '
                             f'movq (%2), %%rax; {i.replace("%", "%%")}; movdqu %%xmm0, (%1); movq %%rax, (%2); pushfq; popq %0" : "=r"(f) : "r"(x), "r"(g) : '
                             f'"rax", "xmm0", "xmm1", "cc", "memory"); return f; }}')
@@ -126,9 +155,21 @@ def program(kind, instructions):
     return PROGRAM % (fs, body)
 
 
+def cell(kind):
+    """Memory, two registers and the flags. The first register often has the value in memory, with other bits above it."""
+    m, a, c = (elements() & 2**64 - 1 for _ in range(3))
+    low = 2 ** random.choice((8, 16, 32, 64)) - 1
+    if random.getrandbits(1):
+        a = a & ~low | m & low
+    return f"{m:x}|{a:x}|{c:x}|{random.getrandbits(12) & every | 2 if kind == 'x86-atomic' else random.randrange(16):x}"
+
+
 def cases(kind, count):
     for k in range(count):
         for _ in range(N):
+            if "atomic" in kind:
+                yield k, cell(kind)
+                continue
             a, b = pair()
             yield (k, f"{a:x}|{b:x}|{integer():x}" if kind == "x86" else
                    f"{vector():x}|{a:x}|{b:x}|{integer():x}|{integer():x}|{random.randrange(16):x}")
@@ -136,17 +177,19 @@ def cases(kind, count):
 
 def compare(kind, instructions, d, pool):
     (pathlib.Path(d) / f"{kind}.c").write_text(program(kind, instructions))
-    subprocess.run([CC[kind], "-O1", *(["-mno-red-zone"] if kind == "x86" else ["-static"]), "-w", "-o", f"{d}/{kind}", f"{d}/{kind}.c"], check=True)
+    subprocess.run([CC[kind.split('-')[0]], "-O1", *(["-mno-red-zone"] if kind.startswith("x86") else ["-static"]), "-w", "-o", f"{d}/{kind}", f"{d}/{kind}.c"], check=True)
     tests = list(cases(kind, len(instructions)))
     text = "".join(f"{k}|{x}\n" for k, x in tests)
-    real = [l.strip() for l in subprocess.run([*RUN[kind], f"{d}/{kind}"], input=text, capture_output=True, text=True, check=True).stdout.splitlines()]
-    lines = [f"{instructions[k] if kind == 'x86' else k}|{x}" for k, x in tests]
+    real = [l.strip() for l in subprocess.run([*RUN[kind.split('-')[0]], f"{d}/{kind}"], input=text, capture_output=True, text=True, check=True).stdout.splitlines()]
+    lines = [f"{instructions[k] if kind.startswith('x86') else k}|{x}" for k, x in tests]
     size = -(-len(lines) // CPUS)
     parts = pool.map(lambda i: lean(kind, text="\n".join(lines[i:i + size]) + "\n"), range(0, len(lines), size))
     model = [l.strip() for p in parts for l in p]
     assert len(real) == len(model) == len(tests), (len(real), len(model), len(tests))
     wrong = {}
     for (k, x), r, m in zip(tests, real, model):
+        if kind == "x86-atomic":   # without the open flags
+            r, m = (" ".join([*l.split()[:-1], f"{int(l.split()[-1], 16) & atomic[instructions[k]]:x}"]) for l in (r, m))
         if r != m:
             wrong.setdefault(instructions[k], []).append((x, r, m))
     for i, w in wrong.items():
@@ -157,5 +200,6 @@ def compare(kind, instructions, d, pool):
 
 subprocess.run(["lake", "build", "--quiet", "--log-level=error", "float_model"], cwd=here.parent, check=True)
 with tempfile.TemporaryDirectory() as d, concurrent.futures.ThreadPoolExecutor(CPUS) as pool:
-    good = [compare("x86", x86, d, pool), compare("arm", lean("arm-list"), d, pool)]
+    good = [compare("x86", x86, d, pool), compare("arm", lean("arm-list"), d, pool),
+            compare("x86-atomic", list(atomic), d, pool), compare("arm-atomic", lean("arm-atomic-list"), d, pool)]
 sys.exit(0 if all(good) else 1)

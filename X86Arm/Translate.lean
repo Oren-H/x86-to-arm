@@ -877,6 +877,92 @@ where
   /-- No flag changes: what is live after is live before. -/
   keep (c : Option (List I)) : Option (List I) := if live.sub f then c else none
 
+/-! ## Atomic instructions
+
+Each is one instruction of ARMv8.1, so that a handler of a signal sees memory before or after it, as on x86-64. A loop with
+`ldaxr` and `stlxr` would do on ARMv8.0, but it needs an assumption that it ends: see `ATOMICS.md`. -/
+
+/-- `x` for `ldaddal`, `ldclral` and so on: AArch64 adds `-x` to subtract it, and clears the bits that are not to stay. -/
+def amoArg (op : Bin) (w : Width) (x : XRegOrXzr) : List M × AmoOp × XRegOrXzr :=
+  match op with
+  | .add => ([], .add, x)
+  | .sub => ([M.alu .sub (rw w) T1 .XZR x], .add, .reg T1)
+  | .and => (loadImm T1 (-1) ++ [M.alu .eor .W64 T1 (.reg T1) x], .clr, .reg T1)
+  | .or => ([], .set, x)
+  | .xor => ([], .eor, x)
+
+/-- `lock op` of memory and `x`, which the code `c` brings. The old value goes to `TA`. -/
+def lockBin (lab : String → Bool) (op : Bin) (w : Width) (a : AddrExpr) (c : List M) (x : XRegOrXzr) : Option (List I) :=
+  (addrReg lab TA a).map fun e =>
+    let (k, o, y) := amoArg op w x
+    (c ++ e ++ k).map I.m ++ [.a (.ld o (memW w) y TA TA)]
+
+/-- The flags of the operation, from the old value. -/
+def lockFlags (op : Bin) (w : Width) (live : Live) (x : XRegOrXzr) : Option (List I) :=
+  if live = .none then some [] else (binCode op w live TD (.reg TA) x).map (·.map I.m)
+
+/-- `r := TA` -/
+def fromTA {w : Width} (r : Reg w) : Option (List I) :=
+  (writeBack (.reg r) none).map fun e => (M.alu .orr (rw w) (resReg (.reg r)) .XZR (.reg TA) :: e).map I.m
+
+/-- After `casal` and a comparison of `rax` with the old value in `TD`: that goes to `rax`, but if they are equal, `rax`
+stays whole. -/
+def casBack : Width → List M
+  | .W8 => [.bfi (gpr .rax) (.reg TD) false]
+  | .W16 => [.bfi (gpr .rax) (.reg TD) true]
+  | _ => [.csel .W64 (gpr .rax) (.reg (gpr .rax)) (.reg TD) .EQ]
+
+def BitOp.amo : BitOp → AmoOp
+  | .set => .set | .reset => .clr | .flip => .eor
+
+/-- `lock bts` and its kin: the bit `k` of memory, whose old value is the carry. -/
+def lockBit (lab : String → Bool) (op : BitOp) (w : Width) (live : Live) (a : AddrExpr) (v : Int64) : Option (List I) :=
+  if live.zf || live.sf || live.of || w = .W8 then none else do
+  let k := (v.toBitVec.setWidth w.bits).toNat % w.bits
+  let e ← addrReg lab TA a
+  some ((loadImm TS (1 <<< k) ++ e).map I.m ++
+    [.a (.ld op.amo (memW w) (.reg TS) TA TA)] ++
+    (loadImm TS (BitVec.ofNat 64 k) ++ bitTest w (.reg TA) (.reg TS)).map I.m)
+
+/-- **One atomic instruction.** The parity flag is refused after all of them. -/
+def trAtomic (lab : String → Bool) (f live : Live) (i : XAtomic) : Option (List I) :=
+  if live.pf then none else
+  match i with
+  | .locked (w := w) op =>
+    match op with
+    | .add (.mem a) s => bin .add w a s
+    | .sub (.mem a) s => bin .sub w a s
+    | .and (.mem a) s => bin .and w a s
+    | .or (.mem a) s => bin .or w a s
+    | .xor (.mem a) s => bin .xor w a s
+    | .inc (.mem a) => if live.cf then none else bin .add w a (.imm (.int64 1))
+    | .dec (.mem a) => if live.cf then none else bin .sub w a (.imm (.int64 1))
+    | .not (.mem a) => if live.sub f then lockBin lab .xor w a (loadImm TS (-1)) (.reg TS) else none
+    | .xchg (.mem a) r => if live.sub f then do
+        let (c, x) ← fetchSrc lab (.regOrMem (.reg r))
+        let e ← addrReg lab TA a
+        some ((c ++ e).map I.m ++ [.a (.ld .swp (memW w) x TA TA)] ++ (← fromTA r)) else none
+    | .bts (.mem a) (.imm (.int64 k)) => lockBit lab .set w live a k
+    | .btr (.mem a) (.imm (.int64 k)) => lockBit lab .reset w live a k
+    | .btc (.mem a) (.imm (.int64 k)) => lockBit lab .flip w live a k
+    | _ => none
+  | .xadd w a r => do
+    let (c, x) ← fetchSrc lab (.regOrMem (.reg r))
+    some ((← lockBin lab .add w a c x) ++ (← lockFlags .add w live x) ++ (← fromTA r))
+  | .cmpxchg w a r => do
+    let (c, x) ← fetchSrc lab (.regOrMem (.reg r))
+    let e ← addrReg lab TA a
+    some ((c ++ e ++ [M.alu .orr .W64 TD .XZR (.reg (gpr .rax))]).map I.m ++ [.a (.cas (memW w) TD x TA)] ++
+      (cmpCode w (.reg (gpr .rax)) (.reg TD) ++ casBack w).map I.m)
+  | .mfence => if live.sub f then some [.a .dmb] else none
+where
+  bin (op : Bin) (w : Width) (a : AddrExpr) : Operand w → Option (List I)
+    -- no instruction has two operands in memory
+    | .regOrMem (.mem _) => none
+    | s => do
+      let (c, x) ← fetchSrc lab s
+      some ((← lockBin lab op w a c x) ++ (← lockFlags op w live x))
+
 /-! ## Directives -/
 
 /-- The live flags at each label. -/
@@ -972,6 +1058,8 @@ def trDir (L : LabelLive) (f live : Live) (d : XDir) : Option (List ADir) :=
     | op => (trOp (fun l => L l = some .none) f live op).bind fun c =>
       if c.isEmpty || !pfOk f live op c then none else some (c.map fun m => .instr (.base m.arm))
   | .instr (.fp i) => (trFp (fun l => L l = some .none) f live i).bind fun c =>
+    if c.isEmpty then none else some (c.map fun m => .instr m.ins)
+  | .instr (.atomic i) => (trAtomic (fun l => L l = some .none) f live i).bind fun c =>
     if c.isEmpty then none else some (c.map fun m => .instr m.ins)
   | _ => none
 

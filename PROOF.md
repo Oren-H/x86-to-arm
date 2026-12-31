@@ -65,6 +65,12 @@
     and ORs neighbours together, until each half of the register has its eight bits in one byte.
   - *Conversions to integers* give the number `0x80000000` where there is no answer, as above, for each element by itself.
   - The destination may be the source. So the code makes in scratch registers what it needs after it has written the destination.
+- **Atomic instructions** (`trAtomic`; `Atomic.lean`, `AtomicSound.lean`, `AtomicOps.lean`). `lock addl` is a `ldaddal`, which brings the old value,
+  and then the flags are computed from that as those of an `add` of registers. A subtraction adds the negated number, `and` clears the bits
+  of the complement (`ldclral`), `lock cmpxchg` is a `casal` and a comparison. Memory is touched once, by one instruction. `inc` and
+  `dec` are refused where the carry is needed after them, as it would have to go through the other flags. A `lock` instruction, and a `xchg`
+  with memory, needs an aligned address: x86-64 allows others, ARMv8.1 faults on them. The semantics has the fault on both machines, so
+  the theorem says nothing about a program that does this.
 - What `translate` does not know, it refuses: its answer is `none`.
 - `translateProgram` (`X86Arm/WholeProgram.lean`) is `translate` with a list of entries, the labels where a caller may
   come in. There no flag may be live. `Main.lean` runs it on the files that it has read.
@@ -79,6 +85,7 @@ axioms of the three `..._exact` and of the last four.
 | `M.sound` | `MicroSound.lean` | what each emitted instruction does, from Kraken's AArch64 semantics |
 | `ins_sound` | `Vec.lean` | the same for the instructions on vector registers, from our semantics in `Machine.lean` |
 | `trFp_sim` | `IntOps.lean` | the code for each x86-64 instruction for floating point or on a vector of integers does what the instruction does |
+| `Amo.sound`, `trAtomic_sim` | `AtomicSound.lean`, `AtomicOps.lean` | what each emitted atomic instruction does, and that the code for each `lock` instruction computes what the instruction does |
 | `op_quiet` | `Quiet.lean` | the operations on integers change no vector register, and those of `keepsStatus` no flag |
 | `trOp_sim` | `Op.lean` | the code for each x86-64 operation other than jumps, calls and returns does what the operation does |
 | `cwtd_exact`, `cltd_exact`, `cqto_exact` | `SmallDiv.lean`, `SignedDiv.lean` | the instructions that `Main.lean` puts for `cwtd`, `cltd` and `cqto` set `dx`, `edx` or `rdx` to the sign and change nothing else |
@@ -122,6 +129,12 @@ no trap, denormal numbers kept. It leaves out the exception flags in `MXCSR` and
 that state (`ldmxcsr`) is refused, but the library could (`fesetround`, not on the list). The operations on vectors of integers
 are in `Elems.lean`, each written element by element as the manuals of Intel and ARM give it.
 
+**Atomic instructions, also our own semantics** (`Atomic.lean`), as Kraken has no `lock`, `xadd` or `cmpxchg` and none of ARMv8.1's. A
+`lock` before an operation of Kraken's means that operation, at an aligned address. The theorem says what one thread computes, and no more:
+it would hold as well for a load and a store with a gap between them. That a handler of a signal sees memory before or after such an
+instruction, never in its middle, is **not proved**. It follows from the architecture, if each `lock` instruction becomes one atomic
+instruction, and that is to be read in `trAtomic`. [`ATOMICS.md`](ATOMICS.md) has the rest, also why there are no threads.
+
 **Why two placements?** An x86-64 program can compute with addresses, and jump to any address by a `ret`. At a place
 where a flag is live, the AArch64 code may only be entered by the jumps that `translate` has seen. So such a place gets
 an address in the x86-64 placement that means nothing on AArch64, moved by one byte in one placement and by two in the
@@ -147,7 +160,7 @@ The theorem is about `q`, a list of directives. These steps are outside it:
 1. **Reading.** `Main.lean` makes `p` of the files: the code of all files, then `.rodata`, `.data` and `.bss`, with an
    `.align` between each two, for which a placement may take any size. So the linker may move the sections apart, but has
    to keep this order, as it does by default. Instructions go through Kraken's parser, those on vector registers
-   through `floatItem` (`FloatText.lean`), with Kraken's parser for their addresses. gcc's `.set .LC1,.LC0+4`, for a constant that is a
+   through `floatItem` (`FloatText.lean`), and atomic ones through `atomicItem` (`AtomicText.lean`), with Kraken's parser for their addresses. gcc's `.set .LC1,.LC0+4`, for a constant that is a
    part of another one, is read as if each `.LC1(%rip)` were `.LC0+4(%rip)`. Alignments inside the code are left
    out, as they only move it, and so are symbol types and sizes. `cltq`, `cwtl` and `cbtw` are read as `movslq %eax, %rax`,
    `movswl %ax, %eax` and `movsbw %al, %ax`. Kraken does
@@ -166,7 +179,8 @@ The theorem is about `q`, a list of directives. These steps are outside it:
    Where several files have a label of the same name, those without `.globl` get new names, in the definition and in every
    use (`definitions`, `meant`, `bindLabels`). The program then checks that the labels of each changed directive are the
    intended ones, and that the way back leads to the original. That each name means the right label is not proved.
-2. **Printing** `q` as text, mostly with Kraken's printer, and with `showV` (`FloatText.lean`) for vector registers.
+2. **Printing** `q` as text, mostly with Kraken's printer, and with `showV` (`FloatText.lean`) for vector registers and `showAmo` (`AtomicText.lean`) for atomic
+   instructions; if there is one of ARMv8.1, `.arch_extension lse` stands at the top.
 3. **The assembler, the linker and the loader.** The code has to be smaller than 128 MB, the reach of a branch. For a branch that does
    not reach, the linker would put in code of its own.
 4. **The caller**, `runtime/x86_call.s`: written by hand. For a `main`, which gets the name `x86.main`, also
@@ -191,15 +205,15 @@ The theorem is about `q`, a list of directives. These steps are outside it:
 
 ## What is taken for granted
 
-1. **The machines**: that a processor does what Kraken's semantics says, and ours for the vector registers. It covers one thread and memory that nobody else
+1. **The machines**: that a processor does what Kraken's semantics says, and ours for the vector registers and the atomic instructions, and that the latter are atomic. It covers one thread and memory that nobody else
    writes.
 2. **Lean's kernel** and the three axioms.
 3. For a program made with `x86arm`: the steps above, and `Lib.Implemented` if it calls the C library.
 
 ## What is tested
 
-`tests/run.py` runs about 1100 functions on both machines (AArch64 under qemu) and compares 1.1 million answers, and the
-output of six programs that use the C library, one of them with `setjmp` and `longjmp` out of a comparison of `qsort` and
+`tests/run.py` runs about 1100 functions on both machines (AArch64 under qemu) and compares 1.2 million answers, and the
+output of seven programs that use the C library, one of them with `setjmp` and `longjmp` out of a comparison of `qsort` and
 out of a handler of a signal, with signals, and with faults in a child process, and one that calls every function of `libm/`,
 musl's `sin`, `exp`, `pow`, `erf`, `tgamma`, the Bessel functions and their kin translated along with it, on 13000 numbers at the edges and at random: the results
 have to be the same in every bit on the two machines, and within 4 units of the last place of glibc's, or, for the Bessel functions, close to an integral for J and to the Wronskian for Y. Changed instructions put into the translation by hand were noticed nearly
@@ -208,9 +222,14 @@ instruction of `runtime/x86_library.s` and `runtime/x86_call.s` left out: four o
 and twice the last arguments, which no function on the list and none in the tests has.
 
 `tests/float_model.py` compares `Float.lean`, `Elems.lean` and `Machine.lean` with an x86-64 processor and with qemu, one instruction
-at a time. With 1200 inputs for each of 343 instructions of x86-64 and 408 of AArch64 there was no difference. Random C functions with floating point, compiled
+at a time. With 1200 inputs for each of 343 instructions of x86-64 and 408 of AArch64 there was no difference. The same for 160 atomic instructions of x86-64 and 93 of AArch64, with their memory. Random C functions with floating point, compiled
 with five settings of gcc, gave 1.2 million answers, the same before and after translation; that was done once, and is not in `tests/`.
 So was a run of `tests/vectors_c.c`, loops over integers and SSE2 intrinsics, compiled in four more ways than the `-O3` of `tests/run.py`.
+
+`tests/programs/signals.c` changes atomic variables while a child process sends signals whose handler changes them too, and counts what is
+lost: nothing. `run.py` also runs it with qemu's `-one-insn-per-tb`, as qemu otherwise lets a signal in only between its blocks of
+instructions. There a load and a store in place of `ldaddal` lost about 100 of 3000 changes, and `swpal`, `casal` and `ldeoral` replaced in this way
+were noticed too.
 
 `tests/run_zlib.py` does the same with zlib 1.3.1, compiled with `-O0`, `-O2`, `-O3` and `-Os`: the results, messages,
 files and exit status of zlib's own test programs, and of `tests/run_zlib.c` with many settings, inputs and damaged files,

@@ -12,7 +12,8 @@ It was written for the ARM port of Doppio. That port, with its own copy of the t
 |---|---|
 | `README.md` | status, what is translated and what is not, an example, ideas for the next steps |
 | `PROOF.md` | how the translation works, the theorems, what is outside them |
-| `X86Arm/Translate.lean` | the translator itself, about 990 lines |
+| `ATOMICS.md` | atomic instructions, and why programs with threads must be refused |
+| `X86Arm/Translate.lean` | the translator itself, about 1080 lines |
 
 ## Structure
 
@@ -21,13 +22,13 @@ It was written for the ARM port of Doppio. That port, with its own copy of the t
   do), `Translate`, `XVal`, `Fetch`, `Flags`, `Compute`, `Ops`, `Ops2`, `Moves`, `MulDiv`, `SignedDiv`, `WideMul`, `Narrow`,
   `NarrowCarry`, `SmallDiv`, `Rotate`, `BitOps`, `Strings` (one kind of operation after the other), `Op` (`trOp_sim`), `Quiet` (what they
   leave alone), `Vec`, `FloatSound`, `FloatCode`, `FloatOps` (floating point), `ElemSound`, `IntOps` (vectors of integers, `trFp_sim`), `Run`, `Layout`, `Place`, `Control`, `Indirect` (jumps and calls
-  through registers and memory, and the data), `Loop` (`rep`), `Program` (`translate_sound`, the main theorem),
+  through registers and memory, and the data), `Atomic`, `AtomicSound`, `AtomicOps` (`lock` instructions, `trAtomic_sim`), `Loop` (`rep`), `Program` (`translate_sound`, the main theorem),
   `WholeProgram` (`translateProgram_returns`, about what the command line runs), `Library`
   (`translateProgram_returns_lib`, about programs that call a library).
 - **Checked, so not trusted**: `X86Arm/Annotate.lean`, which finds the live flags. `translate` refuses a wrong annotation.
-- **Trusted, and the theorems stand on it**: `X86Arm/Float.lean`, `X86Arm/Elems.lean` and `X86Arm/Machine.lean`, our semantics of the
-  instructions for floating point and on vectors of integers on both machines, as Kraken has none. After a change run `tests/float_model.py`.
-- **Trusted, though no theorem speaks of it**: `Main.lean` and `X86Arm/FloatText.lean` (read and print assembly text), `X86Arm/CLibrary.lean` (the
+- **Trusted, and the theorems stand on it**: `X86Arm/Float.lean`, `X86Arm/Elems.lean`, `X86Arm/Machine.lean` and `X86Arm/Atomic.lean`, our semantics of the
+  atomic instructions and of those for floating point and on vectors of integers on both machines, as Kraken has none. After a change run `tests/float_model.py`.
+- **Trusted, though no theorem speaks of it**: `Main.lean`, `X86Arm/FloatText.lean` and `X86Arm/AtomicText.lean` (read and print assembly text), `X86Arm/CLibrary.lean` (the
   functions of the C library that may be called, and their adapters) and all of `runtime/`. A bug there gives a wrong
   program with a right proof. Keep them small, and test changes.
 - `x86arm`: the script that builds and runs the program.
@@ -50,6 +51,9 @@ It was written for the ARM port of Doppio. That port, with its own copy of the t
 - A new instruction for floating point or on vectors needs instead: its semantics in `Machine.lean` (`Elems.lean` for vectors of integers), and `V` and its semantics if it emits a new one;
   the case in `trFp`; its proof in `FloatOps.lean` or `IntOps.lean` (`trFp_sim`); reading and printing in `FloatText.lean`; a line in the lists of
   `tests/float_model.py` (x86-64) or `tests/FloatModel.lean` (AArch64) and of `tests/floats.py`; and the list in `README.md`.
+- An atomic instruction has to become one instruction with one access to memory. A load and a store with a gap between them would
+  pass every proof here, and is wrong: a handler of a signal can run in the gap. `trAtomic` is the only place that emits them.
+- Threads, and memory shared between processes (`mmap`, `shmget`, `vfork`), stay refused: `ATOMICS.md`.
 - A new function of the C library goes into a list of `X86Arm/CLibrary.lean`, and only if every argument, result, flag
   number and structure is the same on x86-64 and AArch64 Linux. If one is not, or if it takes a function, it needs code of
   its own in `runtime/x86_library.c`. Add a call of it to `tests/programs/`. When in doubt leave it out: then `x86arm`
@@ -69,6 +73,7 @@ python3 tests/run_zlib.py         # zlib before and after translation, two minut
 python3 tests/run_lua.py          # Lua and its test suite before and after translation, a minute; downloads them
 python3 tests/floats.py           # makes tests/floats.s and tests/floats.h
 python3 tests/small.py            # makes tests/small.s
+python3 tests/atomics.py          # makes tests/atomics.s and tests/atomics.h
 ```
 
 Setup: `elan` (it installs the Lean of `lean-toolchain`), and

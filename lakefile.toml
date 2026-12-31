@@ -33,3 +33,4 @@ supportInterpreter = true
 name = "float_model"
 srcDir = "tests"
 root = "FloatModel"
+supportInterpreter = true

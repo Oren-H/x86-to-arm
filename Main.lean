@@ -1,5 +1,6 @@
 import X86Arm.Annotate
 import X86Arm.FloatText
+import X86Arm.AtomicText
 import X86Arm.Library
 import X86Arm.CLibrary
 import Kraken.X64.Parser
@@ -255,7 +256,7 @@ def readFile (file : String) (init : Input) : IO Input := do
         else if l == "ud2" then
           let target := Kraken.X64.ConstExpr.sub (.label (CLibrary.label "ud2")) .after_current_instruction
           out := out.push (s, .dir (.instr (.base (.regular .W64 .W64 (.jmp (.rel target)))))) .text
-        else match floatItem l with
+        else match floatItem l <|> atomicItem l with
           | some (.ins t f) =>
             if t.contains '@' then s.fail "this address is not supported"
             out := out.push (s, .ins (labelFirst t) f) .text
@@ -356,6 +357,11 @@ def usedLabels : XDir → List String
     | .ofInt _ _ o => o.usedLabels
     | .insw _ _ o => o.usedLabels
     | .ofGpr .. | .toGpr .. | .signs .. | .vshift .. | .extw .. | .bytes .. => []
+  | .instr (.atomic i) =>
+    match i with
+    | .locked op => op.usedLabels
+    | .xadd _ a _ | .cmpxchg _ a _ => a.usedLabels
+    | .mfence => []
   | .word _ e => e.usedLabels
   | _ => []
 
@@ -469,6 +475,10 @@ def renameOp {w : Width} (r : String → String) : Operation w → Operation w
   | .xor d x => .xor (renameRm r d) (renameOperand r x)
   | .cmp d x => .cmp (renameRm r d) (renameOperand r x)
   | .test d x => .test (renameRm r d) (renameOperand r x)
+  | .xchg d q => .xchg (renameRm r d) q
+  | .bts d x => .bts (renameRm r d) (renameOperand r x)
+  | .btr d x => .btr (renameRm r d) (renameOperand r x)
+  | .btc d x => .btc (renameRm r d) (renameOperand r x)
   | .inc d => .inc (renameRm r d)
   | .dec d => .dec (renameRm r d)
   | .neg d => .neg (renameRm r d)
@@ -508,9 +518,16 @@ where
     | .mem a => .mem (renameAddr r a)
     | x => x
 
+def renameAtomic (r : String → String) : XAtomic → XAtomic
+  | .locked op => .locked (renameOp r op)
+  | .xadd w a q => .xadd w (renameAddr r a) q
+  | .cmpxchg w a q => .cmpxchg w (renameAddr r a) q
+  | .mfence => .mfence
+
 def renameDir (r : String → String) : XDir → XDir
   | .instr (.base (.regular a w o)) => .instr (.base (.regular a w (renameOp r o)))
   | .instr (.fp i) => .instr (.fp (renameFp r i))
+  | .instr (.atomic i) => .instr (.atomic (renameAtomic r i))
   | .word b c => .word b (renameConst r c)
   | d => d
 end
@@ -555,6 +572,7 @@ def showDir : ADir → String
   | .byteArray b => if b.data.all (· == 0) then s!"    .zero {b.size}" else "    " ++ toString (.byteArray b : Kraken.AArch64.Directive)
   | .instr (.base i) => "    " ++ toString i
   | .instr (.vec i) => "    " ++ showV i
+  | .instr (.atomic i) => "    " ++ showAmo i
   | .word b e => base (.word b e)
   | .align a f => base (.align a f)
   | .nop b => base (.nop b)
@@ -607,7 +625,8 @@ def translateFiles (files : List String) : IO (Array String) := do
     let e3 := q.size - bs; let e2 := e3 - 1 - da; let e1 := e2 - 1 - ro
     let part a b := (q.extract a b).toList
     IO.eprintln s!"{p.size - 3} directives became {q.size - 3}; {entries.length} entries"
-    let mut out := #["    .text"]
+    let lse := q.any fun d => match d with | .instr (.atomic i) => i.lse | _ => false
+    let mut out := (if lse then #["    .arch_extension lse"] else #[]) ++ #["    .text"]
     for (n, code) in functions.qsort (·.1 < ·.1) do
       let l := CLibrary.label n
       out := out ++ #[s!"    .type {l}, %function", s!"{l}:"] ++ (code.map ("    " ++ ·)).toArray
