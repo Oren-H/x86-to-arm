@@ -212,13 +212,20 @@ and `--vectors` lets gcc use the vector registers.
 
 ## Where this could go
 
-None of this is started, apart from the instructions listed above.
+None of this is started, apart from the instructions listed above and a first run of Lua (5).
 
 1. **More of what compilers write**: the gaps listed above, each with its proof.
 2. **A theorem about the bytes of the finished file**, so that the printer, the assembler and the linker need no trust.
    This exists for one program, the Doppio port (below), but is written with Doppio's definitions.
 3. **System calls**, also there.
 4. **A run on real ARM hardware**, and measurements of speed.
+5. **Lua.** The interpreter of Lua 5.4.8, 33 files of C compiled with the options above, `-fno-builtin-fmod -fno-builtin-fmodf`
+   and `-DLUA_USE_POSIX`, is translated whole and passes its own test suite (`all.lua` with `_port=true`) under qemu, with the
+   same output as on x86-64 apart from times and the counts of random calls, once `sin`, `cos`, `tan`, `asin`, `acos`, `atan2`,
+   `sinh`, `cosh`, `tanh`, `exp`, `log`, `log2`, `log10` and `pow` are let through: a line in the list of
+   [`X86Arm/CLibrary.lean`](X86Arm/CLibrary.lean) that is not checked in, as their last bits are glibc's and may differ on ARM.
+   The ways out are an option of `x86arm` that lets them in, with the weaker statement, or a `libm` in x86-64 assembly, such
+   as musl's, translated along with the program, so that both machines run the same code.
 
 ## Where it comes from
 
